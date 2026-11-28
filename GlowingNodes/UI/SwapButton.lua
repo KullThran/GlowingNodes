@@ -6,8 +6,9 @@
 -- key (Key Bindings > AddOns > Glowing Nodes) that works even while it
 -- hides. Shown as fish.swapButton says: "carry" (you carry a pole), "pole"
 -- (only with the pole on: the way back), "off" (never: only the key).
--- Right-drag moves it, out of combat; a right-click opens the window of your
--- weapon and pole (UI/SwapWindow.lua). What it swaps comes from Core/Swap.lua.
+-- Right-drag moves it, out of combat; a right-click opens its menu: the
+-- window of your weapon and pole (UI/SwapWindow.lua), or hide it. What it
+-- swaps comes from Core/Swap.lua.
 local _, ns = ...
 local L = ns.L
 local W = ns.W
@@ -83,6 +84,7 @@ local function Build()
     local lit = b:CreateTexture(nil, "HIGHLIGHT")
     lit:SetAllPoints(icon)
     lit:SetColorTexture(1, 0.9, 0.7, 0.18)
+    W.Round(icon, lit) -- round, the highlight too: no corner past the ring
     -- the key, under the ring
     SB.key = W.GoldText(b, 12)
     SB.key:SetPoint("TOP", ring, "BOTTOM", 0, 3)
@@ -92,8 +94,7 @@ local function Build()
     b:HookScript("PreClick", function() ns.Swap.Mark() end)
     b:HookScript("PostClick", function() GameTooltip:Hide() end)
 
-    -- right-drag moves it; a right-click (no drag) opens the window of your
-    -- weapon and pole (UI/SwapWindow.lua)
+    -- right-drag moves it; a right-click (no drag) opens its menu
     local dragged
     b:SetScript("OnDragStart", function(self)
         dragged = true
@@ -101,7 +102,10 @@ local function Build()
     end)
     b:SetScript("OnMouseDown", function() dragged = nil end)
     b:SetScript("OnMouseUp", function(_, which)
-        if which == "RightButton" and not dragged and ns.SwapWindow then ns.SwapWindow.Toggle() end
+        if which == "RightButton" and not dragged then
+            GameTooltip:Hide()
+            SB.Menu()
+        end
         dragged = nil
     end)
     b:SetScript("OnDragStop", function(self)
@@ -129,6 +133,33 @@ local function Build()
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     Place(b)
     return b
+end
+
+-- The right-click menu: the window of your weapon and pole, shown only with
+-- the pole on, or hidden (the key still works; the chat says where it comes
+-- back). The options' list, under the button.
+SB.MENU_WIDTH = 240
+local menu = {} -- the list's owner: the button is its box
+local function MenuName(v)
+    if v == "window" then return L.SWAP_MENU_WINDOW end
+    if v == "pole" then return L.SWAP_MENU_POLE end
+    return L.SWAP_MENU_HIDE
+end
+
+function SB.Menu()
+    menu.box, menu.listWidth = SB.button, SB.MENU_WIDTH
+    local values = { "window" }
+    if (Settings().swapButton or "carry") == "carry" then values[#values + 1] = "pole" end
+    values[#values + 1] = "off"
+    SB.menuValues = values
+    W.OpenDropdown(menu, values, MenuName, function() return nil end, function(v)
+        if v == "window" then
+            if ns.SwapWindow then ns.SwapWindow.Open() end
+            return
+        end
+        ns.SetCat("fish", "swapButton", v)
+        if v == "off" then ns.Print(L.SWAP_HIDDEN:format(L.TAB_fish, L.CARD_SPLASH)) end
+    end)
 end
 
 local dirty -- something changed in combat: set again when it ends

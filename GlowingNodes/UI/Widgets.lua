@@ -119,6 +119,25 @@ function W.Tex(parent, file, layer, sub)
     return t
 end
 
+-- Square icons made round, to sit in a bronze ring with no corner showing
+-- past it: one round mask on the parent, for the icon and for any of
+-- textures (its highlight) laid over the icon's square.
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+function W.Round(icon, ...)
+    local parent = icon.GetParent and icon:GetParent()
+    if not (parent and parent.CreateMaskTexture and icon.AddMaskTexture) then return nil end
+    local ok, mask = pcall(parent.CreateMaskTexture, parent)
+    if not (ok and mask) then return nil end
+    mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(icon)
+    icon:AddMaskTexture(mask)
+    for i = 1, select("#", ...) do
+        local t = select(i, ...)
+        if t and t.AddMaskTexture then t:AddMaskTexture(mask) end
+    end
+    return mask
+end
+
 function W.Ink(parent, file, layer, sub)
     local t = W.Tex(parent, file, layer, sub)
     t:SetVertexColor(unpack(W.INK))
@@ -495,7 +514,7 @@ function W.Selector(parent, label, values, nameOf, get, set, extraWidth, opts)
     valueText:SetPoint("RIGHT", -6, 0)
     valueText:SetJustifyH("CENTER")
     if valueText.SetWordWrap then valueText:SetWordWrap(false) end
-    f.box, f.well, f.valueText = box, well, valueText
+    f.box, f.well, f.valueText, f.label = box, well, valueText, text
     f.listWidth, f.listRight = opts.listWidth, opts.listRight -- the list wider than the box (long names)
     well:SetScript("OnClick", function() W.OpenDropdown(f, values, opts.listNameOf or nameOf, get, set, opts.fontOf) end)
     well:SetScript("OnEnter", function() valueText:SetTextColor(1, 0.86, 0.6) end)

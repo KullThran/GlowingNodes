@@ -360,6 +360,7 @@ local function BuildPoleView(page, cfg, setter)
     icon:SetPoint("LEFT", 9, 0)
     icon:SetTexture("Interface\\Icons\\INV_Sword_04")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.Round(icon) -- round: no corner past the ring
     local ring = W.Tex(open, "f_navring", "OVERLAY")
     ring:SetSize(40, 40)
     ring:SetPoint("CENTER", icon, "CENTER", 0, 0)
@@ -383,8 +384,46 @@ local function BuildPoleView(page, cfg, setter)
     page.swapWindow = open
     page.swapButton = weapon:Add(W.Selector(weapon, L.SWAP_BUTTON, ns.Swap.BUTTON_MODES,
         function(v) return L["SWAPBTN_" .. v] end, function() return cfg().swapButton or "carry" end,
-        setter("swapButton"), 0, { boxWidth = 180 }), 28)
+        setter("swapButton"), 0, { boxWidth = 164 }), 28)
     W.Tooltip(page.swapButton.well, L.SWAP_BUTTON, L.SWAP_BUTTON_TIP)
+    -- the button itself, small and live, before its label: as it looks on
+    -- screen (greyed while hidden); a click shows or hides it
+    local mini = CreateFrame("Button", nil, page.swapButton)
+    mini:SetSize(22, 22)
+    mini:SetPoint("LEFT", 2, 0)
+    local mIcon = mini:CreateTexture(nil, "ARTWORK")
+    mIcon:SetAllPoints()
+    mIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local mLit = mini:CreateTexture(nil, "HIGHLIGHT")
+    mLit:SetAllPoints(mIcon)
+    mLit:SetColorTexture(1, 0.9, 0.7, 0.2)
+    W.Round(mIcon, mLit)
+    local mRing = W.Tex(mini, "f_navring", "OVERLAY")
+    mRing:SetSize(29, 29)
+    mRing:SetPoint("CENTER", 0, 0)
+    page.swapButton.label:ClearAllPoints()
+    page.swapButton.label:SetPoint("LEFT", mini, "RIGHT", 8, 0)
+    function mini.Paint()
+        local hidden = (cfg().swapButton or "carry") == "off"
+        local tex = ns.SwapButton and ns.SwapButton.icon and ns.SwapButton.icon:GetTexture()
+        mIcon:SetTexture(tex or "Interface\\Icons\\INV_Fishingpole_02")
+        if mIcon.SetDesaturated then mIcon:SetDesaturated(hidden) end
+        mIcon:SetAlpha(hidden and 0.5 or 1)
+        mRing:SetAlpha(hidden and 0.6 or 1)
+    end
+    mini:SetScript("OnClick", function()
+        local hidden = (cfg().swapButton or "carry") == "off"
+        ns.SetCat("fish", "swapButton", hidden and "carry" or "off")
+        page.swapButton:Refresh()
+        PlaySound(SOUNDKIT and SOUNDKIT.U_CHAT_SCROLL_BUTTON or 1115)
+    end)
+    W.Tooltip(mini, L.SWAP_BUTTON, L.SWAP_MINI_TIP)
+    page.swapMini = mini
+    pole:HookScript("OnShow", mini.Paint)
+    ns.On("Swap", mini.Paint)
+    ns.On("Changed", function(key)
+        if key == "*" or key == "fish.swapButton" then mini.Paint() end
+    end)
     page.weaponBack = weapon:Add(W.Selector(weapon, L.WEAPON_BACK, ns.Swap.BACK_MODES,
         function(v) return L["BACK_" .. v] end, function() return cfg().weaponBack or "combat" end,
         setter("weaponBack"), 0, { boxWidth = 180 }), 28)

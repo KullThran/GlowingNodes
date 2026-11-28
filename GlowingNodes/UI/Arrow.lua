@@ -54,6 +54,7 @@ local function Build()
     Arrow.icon:SetSize(ICON, ICON)
     Arrow.icon:SetPoint("TOP", f, "BOTTOM", 0, -(RING - ICON) / 2)
     Arrow.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.Round(Arrow.icon) -- round: no corner past the ring
     Arrow.ring = W.Tex(f, "f_navring", "OVERLAY", 0)
     Arrow.ring:SetSize(RING, RING)
     Arrow.ring:SetPoint("CENTER", Arrow.icon, "CENTER", 0, 0)

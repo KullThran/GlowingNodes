@@ -142,6 +142,7 @@ local function ItemStage(plate)
     icon:SetSize(54, 54)
     icon:SetPoint("CENTER", 0, 6)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.Round(icon) -- round: no corner past the ring
     local ring = W.Tex(plate, "f_navring", "OVERLAY")
     ring:SetSize(70, 70)
     ring:SetPoint("CENTER", icon, "CENTER", 0, 0)
