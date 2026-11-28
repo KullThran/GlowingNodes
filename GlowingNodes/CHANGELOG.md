@@ -1,6 +1,6 @@
 # Glowing Nodes Changelog
 
-## Unreleased
+## 1.6.0 (2026-11-28)
 - Your weapon and your fishing pole: a new card, Your weapon, on the Fishing tab's With a pole view. The swap button, an icon in a bronze ring on screen, puts your fishing pole on with one click and your weapon (and off-hand) back with another; it remembers, per character, what you wore before the pole and which pole you fish with. It works in combat, has its own key (Key Bindings > AddOns > Glowing Nodes) and moves with a right-drag. Show it while carrying a pole (the default), only with the pole on, or never (only the key).
 - Weapon back: when you're done fishing, your weapon goes back on by itself as combat starts (the default), or also when you mount up, or never. Only with the pole on and the weapon in your bags.
 - After fishing (a box on the Your weapon card, off by default): your weapon goes back on by itself when you haven't fished for the seconds you pick (10 s to 5 min, 15 s to start): no line out, no loot window, out of combat. It only counts once you have fished with the pole on, so walking to the water with it doesn't, and the chat says when it happens.
