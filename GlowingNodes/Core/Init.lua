@@ -47,6 +47,9 @@ local function Bobber(cfg)
     cfg.easyCast = true -- double right-click casts, with a pole on (Core/EasyCast.lua)
     cfg.oneKey = false -- the Interact key casts, loots and puts a lure on, with a pole on (Core/OneKey.lua)
     cfg.oneKeyLure = true -- with oneKey: no lure on the pole and one in the bags, the key puts it on first
+    cfg.swapButton = "carry" -- the weapon/pole swap button: "carry" (a pole in the bags or on), "pole" (on), "off" (only its key) (UI/SwapButton.lua)
+    cfg.weaponBack = "combat" -- the weapon back on by itself: "combat", "mount" (combat or mounting up), "off" (Core/Swap.lua)
+    cfg.swapPoint = nil -- { point, relPoint, x, y } once the swap button is dragged
     return cfg
 end
 
@@ -121,6 +124,12 @@ ns.DEFAULTS = {
         gatherLog = {}, -- last gathers, newest last: { t, k, n, m = uiMapID, x, y }
         items = {},     -- itemID -> { n = name, q = quality } of what nodes dropped (node.x[itemID] = times)
     },
+    -- this character's own (Core/Swap.lua): the weapon and off-hand worn before
+    -- the fishing pole went on, and the pole it fishes with (item IDs)
+    char = {
+        weapons = {}, -- { mh = itemID, oh = itemID or nil }
+        pole = nil,
+    },
 }
 
 ---------------------------------------------------------------------------
@@ -177,6 +186,7 @@ function Addon:OnInitialize()
     self.db = LibStub("AceDB-3.0"):New("GlowingNodesDB", ns.DEFAULTS, true)
     ns.db = self.db.profile
     ns.global = self.db.global
+    ns.char = self.db.char
     ns.MigrateProfile(ns.db)
     -- the language picked in the window (the window is built later, on use)
     ns.UseLanguage(ns.global.language)

@@ -126,6 +126,11 @@ function Diagnose.Report()
     Add(("Fishing: pole %s; splash %s; easy cast %s; lure alert %s; lure %s"):format(YesNo(pole),
         fish.splash and tostring(fish.splashMode or "focus") or "off", YesNo(fish.easyCast),
         YesNo(db.alert == nil or db.alert.lure ~= false), lure and ("%d s left"):format(lure) or "none"))
+    local swap = ns.Swap and ns.Swap.State and Safe(ns.Swap.State)
+    local weapons = ns.char and ns.char.weapons or {}
+    Add(("Swap: button %s; weapon back %s; next %s; kept weapon %s / %s, pole %s"):format(
+        tostring(fish.swapButton or "carry"), tostring(fish.weaponBack or "combat"), tostring(swap or "nothing"),
+        tostring(weapons.mh or "-"), tostring(weapons.oh or "-"), tostring(ns.char and ns.char.pole or "-")))
     local arrow = db.arrow or {}
     Add("Arrow: " .. (arrow.enabled and "on" or "off"))
 

@@ -2,4 +2,5 @@
     <Binding name="GLOWINGNODES_ARROW" header="GLOWINGNODES" category="ADDONS">
         GlowingNodes_ToggleArrow()
     </Binding>
+    <Binding name="CLICK GlowingNodesSwapButton:LeftButton" category="ADDONS" />
 </Bindings>

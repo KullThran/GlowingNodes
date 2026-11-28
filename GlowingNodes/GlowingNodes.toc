@@ -54,6 +54,7 @@ Core\FishSound.lua
 Core\EasyCast.lua
 Core\Lure.lua
 Core\OneKey.lua
+Core\Swap.lua
 Core\Diagnose.lua
 Core\Tracking.lua
 Core\Unlock.lua
@@ -67,6 +68,7 @@ UI\OpenMap.lua
 UI\MapPage.lua
 UI\NodeModel.lua
 UI\Arrow.lua
+UI\SwapButton.lua
 UI\CatalogPage.lua
 UI\Window.lua
 UI\Settings.lua

@@ -343,6 +343,19 @@ local function BuildPoleView(page, cfg, setter)
         function() return cfg().oneKeyLure ~= false end, setter("oneKeyLure")), 26)
     page.lureAlert = lure:Add(W.Check(lure, L.ALERT_LURE, L.ALERT_LURE_TIP,
         function() return ns.db.alert.lure ~= false end, function(v) ns.SetAlert("lure", v) end), 26)
+
+    -- your weapon: the swap button (UI/SwapButton.lua) and the weapon back
+    -- on by itself when you're done fishing (Core/Swap.lua)
+    local weapon = W.Section(pole, L.CARD_WEAPON, 300, 94)
+    weapon:SetPoint("TOPLEFT", 236, -310)
+    page.swapButton = weapon:Add(W.Selector(weapon, L.SWAP_BUTTON, ns.Swap.BUTTON_MODES,
+        function(v) return L["SWAPBTN_" .. v] end, function() return cfg().swapButton or "carry" end,
+        setter("swapButton"), 0, { boxWidth = 160 }), 30)
+    W.Tooltip(page.swapButton.well, L.SWAP_BUTTON, L.SWAP_BUTTON_TIP)
+    page.weaponBack = weapon:Add(W.Selector(weapon, L.WEAPON_BACK, ns.Swap.BACK_MODES,
+        function(v) return L["BACK_" .. v] end, function() return cfg().weaponBack or "combat" end,
+        setter("weaponBack"), 0, { boxWidth = 160 }), 30)
+    W.Tooltip(page.weaponBack.well, L.WEAPON_BACK, L.WEAPON_BACK_TIP)
     Show("glow")
 end
 

@@ -1,5 +1,9 @@
 # Glowing Nodes Changelog
 
+## Unreleased
+- Your weapon and your fishing pole: a new card, Your weapon, on the Fishing tab's With a pole view. The swap button, an icon in a bronze ring on screen, puts your fishing pole on with one click and your weapon (and off-hand) back with another; it remembers, per character, what you wore before the pole and which pole you fish with. It works in combat, has its own key (Key Bindings > AddOns > Glowing Nodes) and moves with a right-drag. Show it while carrying a pole (the default), only with the pole on, or never (only the key).
+- Weapon back: when you're done fishing, your weapon goes back on by itself as combat starts (the default), or also when you mount up, or never. Only with the pole on and the weapon in your bags.
+
 ## 1.5.0 (2026-11-17)
 - The bobber glows by default, as the nodes do (it started off); untick Make them glow on the Fishing tab to have it off.
 - The Fishing tab has two views, switched under the preview: Glow and sound, and With a pole, which now has room for hearing the splash, casting and looting, and the lure. The one key for everything (the game's Interact) is set right there: click and press a key, or right-click to take it off. Putting the lure on with the key has its own box.
