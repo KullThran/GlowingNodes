@@ -6,7 +6,8 @@
 -- key (Key Bindings > AddOns > Glowing Nodes) that works even while it
 -- hides. Shown as fish.swapButton says: "carry" (you carry a pole), "pole"
 -- (only with the pole on: the way back), "off" (never: only the key).
--- Right-drag moves it, out of combat. What it swaps comes from Core/Swap.lua.
+-- Right-drag moves it, out of combat; a right-click opens the window of your
+-- weapon and pole (UI/SwapWindow.lua). What it swaps comes from Core/Swap.lua.
 local _, ns = ...
 local L = ns.L
 local W = ns.W
@@ -53,6 +54,7 @@ local function KeyText()
     if not key then return nil end
     return (GetBindingText and Ask(GetBindingText, key, true)) or key
 end
+SB.KeyText = KeyText
 
 local function ItemLine(id)
     local name, _, quality = Ask(GetItemInfo or (C_Item and C_Item.GetItemInfo), id)
@@ -90,8 +92,17 @@ local function Build()
     b:HookScript("PreClick", function() ns.Swap.Mark() end)
     b:HookScript("PostClick", function() GameTooltip:Hide() end)
 
+    -- right-drag moves it; a right-click (no drag) opens the window of your
+    -- weapon and pole (UI/SwapWindow.lua)
+    local dragged
     b:SetScript("OnDragStart", function(self)
+        dragged = true
         if not InCombat() then self:StartMoving() end
+    end)
+    b:SetScript("OnMouseDown", function() dragged = nil end)
+    b:SetScript("OnMouseUp", function(_, which)
+        if which == "RightButton" and not dragged and ns.SwapWindow then ns.SwapWindow.Toggle() end
+        dragged = nil
     end)
     b:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
@@ -111,6 +122,7 @@ local function Build()
         GameTooltip:AddLine(L.SWAP_CLICK, 0.9, 0.9, 0.9)
         local key = KeyText()
         if key then GameTooltip:AddLine(L.SWAP_KEY:format(key), 0.9, 0.9, 0.9) end
+        GameTooltip:AddLine(L.SWAP_RCLICK, 0.9, 0.9, 0.9)
         GameTooltip:AddLine(L.SWAP_DRAG, 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)

@@ -69,6 +69,7 @@ UI\MapPage.lua
 UI\NodeModel.lua
 UI\Arrow.lua
 UI\SwapButton.lua
+UI\SwapWindow.lua
 UI\CatalogPage.lua
 UI\Window.lua
 UI\Settings.lua

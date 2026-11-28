@@ -301,6 +301,8 @@ local function BuildPoleView(page, cfg, setter)
     page:HookScript("OnShow", function() for _, b in ipairs(buttons) do b.Paint() end end)
     W.OnAccent(function() for _, b in ipairs(buttons) do b.Paint() end end)
 
+    -- four cards, 18 apart (from the last row of one to the next title), the
+    -- last row ending at -410 as on the Glow and sound view
     -- hear the splash (Core/FishSound.lua): Off, Balanced or Fishing only
     local hear = W.Section(pole, L.CARD_HEAR, 300, 64)
     hear:SetPoint("TOPLEFT", 236, -2)
@@ -320,7 +322,7 @@ local function BuildPoleView(page, cfg, setter)
     -- cast and loot: double right-click (Core/EasyCast.lua), the one key
     -- (Core/OneKey.lua) and which key that is
     local cast = W.Section(pole, L.CARD_CAST, 300, 122)
-    cast:SetPoint("TOPLEFT", 236, -80)
+    cast:SetPoint("TOPLEFT", 236, -76)
     page.easyCast = cast:Add(W.Check(cast, L.EASY_CAST, L.EASY_CAST_TIP, function() return cfg().easyCast end,
         setter("easyCast")), 26)
     page.oneKey = cast:Add(W.Check(cast, L.ONE_KEY, L.ONE_KEY_TIP, function() return cfg().oneKey end,
@@ -338,7 +340,7 @@ local function BuildPoleView(page, cfg, setter)
 
     -- the lure: put on with the key, and the word when it runs out (Core/Lure.lua)
     local lure = W.Section(pole, L.CARD_LURE, 300, 88)
-    lure:SetPoint("TOPLEFT", 236, -216)
+    lure:SetPoint("TOPLEFT", 236, -204)
     page.oneKeyLure = lure:Add(W.Check(lure, L.ONE_KEY_LURE, L.ONE_KEY_LURE_TIP,
         function() return cfg().oneKeyLure ~= false end, setter("oneKeyLure")), 26)
     page.lureAlert = lure:Add(W.Check(lure, L.ALERT_LURE, L.ALERT_LURE_TIP,
@@ -346,16 +348,57 @@ local function BuildPoleView(page, cfg, setter)
 
     -- your weapon: the swap button (UI/SwapButton.lua) and the weapon back
     -- on by itself when you're done fishing (Core/Swap.lua)
-    local weapon = W.Section(pole, L.CARD_WEAPON, 300, 94)
-    weapon:SetPoint("TOPLEFT", 236, -310)
+    local weapon = W.Section(pole, L.CARD_WEAPON, 300, 114)
+    weapon:SetPoint("TOPLEFT", 236, -300)
+    -- the window of your weapon and pole: a big button in the left column,
+    -- under the two views and seen on both, with a weapon's icon
+    local open = W.Button(page, "", 206, function() ns.SwapWindow.Toggle() end)
+    open:SetHeight(44)
+    open:SetPoint("TOPLEFT", page, "TOPLEFT", 6, -358)
+    local icon = open:CreateTexture(nil, "ARTWORK", nil, 2)
+    icon:SetSize(30, 30)
+    icon:SetPoint("LEFT", 9, 0)
+    icon:SetTexture("Interface\\Icons\\INV_Sword_04")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local ring = W.Tex(open, "f_navring", "OVERLAY")
+    ring:SetSize(40, 40)
+    ring:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    open.text:ClearAllPoints()
+    open.text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 9, -1)
+    open.text:SetPoint("RIGHT", -8, 0)
+    open.text:SetJustifyH("LEFT")
+    open.text:SetFont(W.TITLE_FONT, 15, "")
+    open.text:SetText(L.SW_BUTTON)
+    if open.text.SetWordWrap then open.text:SetWordWrap(false) end
+    open.text:SetTextColor(unpack(W.GOLD))
+    local hint = W.Text(open, 11, W.INK_SOFT)
+    hint:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 9, 1)
+    hint:SetPoint("RIGHT", -8, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetText(L.SW_OPEN)
+    -- W.Button moves its label on press: the two lines stay put
+    open:SetScript("OnMouseDown", nil)
+    open:SetScript("OnMouseUp", nil)
+    W.Tooltip(open, L.SW_TITLE, L.SW_OPEN_TIP)
+    page.swapWindow = open
     page.swapButton = weapon:Add(W.Selector(weapon, L.SWAP_BUTTON, ns.Swap.BUTTON_MODES,
         function(v) return L["SWAPBTN_" .. v] end, function() return cfg().swapButton or "carry" end,
-        setter("swapButton"), 0, { boxWidth = 160 }), 30)
+        setter("swapButton"), 0, { boxWidth = 180 }), 28)
     W.Tooltip(page.swapButton.well, L.SWAP_BUTTON, L.SWAP_BUTTON_TIP)
     page.weaponBack = weapon:Add(W.Selector(weapon, L.WEAPON_BACK, ns.Swap.BACK_MODES,
         function(v) return L["BACK_" .. v] end, function() return cfg().weaponBack or "combat" end,
-        setter("weaponBack"), 0, { boxWidth = 160 }), 30)
+        setter("weaponBack"), 0, { boxWidth = 180 }), 28)
     W.Tooltip(page.weaponBack.well, L.WEAPON_BACK, L.WEAPON_BACK_TIP)
+    -- also some seconds after you last fished: the box, and how long on its right
+    page.weaponIdle = weapon:Add(W.Check(weapon, L.WEAPON_IDLE, L.WEAPON_IDLE_TIP,
+        function() return cfg().weaponIdle end, setter("weaponIdle")), 28)
+    page.weaponIdleSecs = W.Selector(page.weaponIdle, "", ns.Swap.IDLE_SECONDS,
+        function(v) return L.SECONDS:format(v) end, function() return cfg().weaponIdleSecs or 15 end,
+        setter("weaponIdleSecs"), 0, { boxWidth = 110 })
+    page.weaponIdleSecs:SetWidth(110)
+    page.weaponIdleSecs:SetPoint("RIGHT", page.weaponIdle, "RIGHT", 0, 0)
+    page.weaponIdle.text:SetPoint("RIGHT", page.weaponIdle, "RIGHT", -116, 0) -- its label stops before the seconds
+    W.Tooltip(page.weaponIdleSecs.well, L.WEAPON_IDLE, L.WEAPON_IDLE_TIP)
     Show("glow")
 end
 

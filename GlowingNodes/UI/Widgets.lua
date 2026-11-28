@@ -247,6 +247,7 @@ function W.Check(parent, label, tip, get, set, onLeather)
     text:SetPoint("LEFT", box, "RIGHT", 3, 0)
     text:SetPoint("RIGHT", 0, 0)
     text:SetText(label)
+    f.text = text
     if not onLeather then
         text:SetShadowColor(0, 0, 0, 0.9)
         text:SetShadowOffset(1, -1)
@@ -495,7 +496,8 @@ function W.Selector(parent, label, values, nameOf, get, set, extraWidth, opts)
     valueText:SetJustifyH("CENTER")
     if valueText.SetWordWrap then valueText:SetWordWrap(false) end
     f.box, f.well, f.valueText = box, well, valueText
-    well:SetScript("OnClick", function() W.OpenDropdown(f, values, nameOf, get, set, opts.fontOf) end)
+    f.listWidth, f.listRight = opts.listWidth, opts.listRight -- the list wider than the box (long names)
+    well:SetScript("OnClick", function() W.OpenDropdown(f, values, opts.listNameOf or nameOf, get, set, opts.fontOf) end)
     well:SetScript("OnEnter", function() valueText:SetTextColor(1, 0.86, 0.6) end)
     well:SetScript("OnLeave", function() valueText:SetTextColor(unpack(W.INK)) end)
     -- the selector gone (its page closed): its list too
@@ -614,7 +616,7 @@ function W.OpenDropdown(owner, values, nameOf, get, set, fontOf)
     if d:IsShown() and d.owner == owner then d:Hide() return end
     local n = #values
     if n == 0 then return end
-    local width = math.max(owner.box:GetWidth() or 140, 140)
+    local width = math.max(owner.listWidth or owner.box:GetWidth() or 140, 140)
     local shownN = math.min(n, DROPDOWN_ROWS)
     local h = shownN * W.DROPDOWN_ROW
     -- a scroll list per size (frames can't be freed)
@@ -630,10 +632,11 @@ function W.OpenDropdown(owner, values, nameOf, get, set, fontOf)
     d:SetSize(width, h + 8)
     d:ClearAllPoints()
     local below = (owner.box:GetBottom() or 1000) > h + 40
+    local side = owner.listRight and "RIGHT" or "LEFT" -- a wide list kept to its box's right edge
     if below then
-        d:SetPoint("TOPLEFT", owner.box, "BOTTOMLEFT", 0, -2)
+        d:SetPoint("TOP" .. side, owner.box, "BOTTOM" .. side, 0, -2)
     else
-        d:SetPoint("BOTTOMLEFT", owner.box, "TOPLEFT", 0, 2)
+        d:SetPoint("BOTTOM" .. side, owner.box, "TOP" .. side, 0, 2)
     end
     local cur, curIndex = get(), 1
     local rowW = (width - 8) - (n > DROPDOWN_ROWS and 14 or 0)

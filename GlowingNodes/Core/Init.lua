@@ -49,7 +49,10 @@ local function Bobber(cfg)
     cfg.oneKeyLure = true -- with oneKey: no lure on the pole and one in the bags, the key puts it on first
     cfg.swapButton = "carry" -- the weapon/pole swap button: "carry" (a pole in the bags or on), "pole" (on), "off" (only its key) (UI/SwapButton.lua)
     cfg.weaponBack = "combat" -- the weapon back on by itself: "combat", "mount" (combat or mounting up), "off" (Core/Swap.lua)
-    cfg.swapPoint = nil -- { point, relPoint, x, y } once the swap button is dragged
+    cfg.weaponIdle = false -- the weapon back on by itself weaponIdleSecs after you last fished (Core/Swap.lua)
+    cfg.weaponIdleSecs = 15
+    cfg.swapPoint = nil
+    cfg.swapWindow = nil -- { point, relPoint, x, y } once the weapon and pole window is dragged (UI/SwapWindow.lua) -- { point, relPoint, x, y } once the swap button is dragged
     return cfg
 end
 
@@ -350,6 +353,9 @@ function Addon:Slash(input)
         ns.SoftTarget:PrintRange()
     elseif cmd:match("^rango %d+$") or cmd:match("^range %d+$") then
         ns.SoftTarget:SetRange(tonumber(cmd:match("%d+")))
+    elseif cmd == "arma" or cmd == "weapon" or cmd == "caña" or cmd == "pole" then
+        -- your weapon and pole in 3D (UI/SwapWindow.lua)
+        ns.SwapWindow.Toggle()
     elseif cmd == "flecha" or cmd == "arrow" then
         ns.ToggleArrow()
     elseif cmd == "info" then
