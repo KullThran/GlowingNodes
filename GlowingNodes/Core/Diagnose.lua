@@ -115,7 +115,8 @@ function Diagnose.Report()
     Add(("Log: %s points in %s zones; map now %s; database %s, world map %s, minimap %s"):format(
         tostring(points), tostring(zones), tostring(mapID), YesNo(map.database), YesNo(map.worldMap),
         YesNo(map.minimap)))
-    local hbd = LibStub and Safe(LibStub, "HereBeDragons-2.0", true)
+    -- LibStub is a table you can call, not a function: Safe() would skip it
+    local hbd = LibStub and Safe(LibStub.GetLibrary, LibStub, "HereBeDragons-2.0", true)
     Add("HereBeDragons: " .. YesNo(hbd))
 
     -- fishing
