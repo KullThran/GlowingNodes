@@ -1,5 +1,10 @@
 # Glowing Nodes Changelog
 
+## 1.6.1 (2026-12-04)
+- Fixed: Switch Find Herbs and Find Minerals stopped switching. The game now lists town services (Mailbox, Repair, Innkeeper...) in the minimap's tracking, several of them on by default, and they were taken for a tracking you had picked yourself. Only tracking spells count now: herbs and minerals take turns again, and another tracking spell you pick (Find Treasure, Track Humanoids) is still left alone.
+- Fixed: the arrow left a vein or herb for the next one before it could glow. It gave up on a spot after 4 seconds within 25 yards with no node picked, but the game often picks a node only at 13 to 15 yards. It now gives up only within 8 yards, about where you would gather it. Fishing pools are as before.
+- /gn diag: the HereBeDragons line said no when the library was loaded.
+
 ## 1.6.0 (2026-11-29)
 - Your weapon and your fishing pole: a new card, Your weapon, on the Fishing tab's With a pole view. The swap button, an icon in a bronze ring on screen, puts your fishing pole on with one click and your weapon (and off-hand) back with another; it remembers, per character, what you wore before the pole and which pole you fish with. It works in combat, has its own key (Key Bindings > AddOns > Glowing Nodes) and moves with a right-drag. Show it while carrying a pole (the default), only with the pole on, or hidden (only the key). Hiding it is easy: its right-click menu has Hide the button (the chat says where it comes back), and on the card the button itself, small and live, sits before its option: a click shows or hides it, greyed while hidden.
 - Weapon back: when you're done fishing, your weapon goes back on by itself as combat starts (the default), or also when you mount up, or never. Only with the pole on and the weapon in your bags.
