@@ -41,34 +41,41 @@ local function Api()
     end
 end
 
--- name, active, spellID of a tracking entry: a table on newer clients;
--- name, texture, active, category, nested, spellID on older ones
+-- name, active, spellID and type ("spell" or "other") of a tracking entry:
+-- a table on newer clients; name, texture, active, category, nested,
+-- spellID on older ones
 local function Entry(getInfo, i)
-    local a, _, c, _, _, f = Call(getInfo, i)
-    if type(a) == "table" then return a.name, a.active, a.spellID end
-    return a, c, f
+    local a, _, c, d, _, f = Call(getInfo, i)
+    if type(a) == "table" then return a.name, a.active, a.spellID, a.type end
+    return a, c, f, d
 end
 
 -- the herb and mineral entries, and what's tracked now ("herb", "ore",
--- "other", "both" or nil)
+-- "other", "both" or nil). Only spells count: they track one at a time.
+-- The town entries (Mailbox, Repair, Innkeeper...) are "other", stay on
+-- beside a spell, and many are on by default: counted, the switch thought
+-- the player had picked something else and never switched.
 function TR.Find()
     local getNum, getInfo = Api()
     if not getNum then return nil end
     local names = { herb = SpellName(SPELLS.herb), ore = SPELLS.ore and SpellName(SPELLS.ore) }
     local found, active = {}, nil
     for i = 1, tonumber(Call(getNum)) or 0 do
-        local name, on, spellID = Entry(getInfo, i)
+        local name, on, spellID, entryType = Entry(getInfo, i)
         if IsSecret(name) then name = nil end
         if IsSecret(on) then on = nil end
         if IsSecret(spellID) then spellID = nil end
-        local kind
-        for k, id in pairs(SPELLS) do
-            if spellID == id or (name and name == names[k]) then kind = k end
-        end
-        if kind then found[kind] = i end
-        if on then
-            local now = kind or "other"
-            if active and active ~= now then active = "both" else active = now end
+        if IsSecret(entryType) then entryType = nil end
+        if entryType ~= "other" then
+            local kind
+            for k, id in pairs(SPELLS) do
+                if spellID == id or (name and name == names[k]) then kind = k end
+            end
+            if kind then found[kind] = i end
+            if on then
+                local now = kind or "other"
+                if active and active ~= now then active = "both" else active = now end
+            end
         end
     end
     return found, active
