@@ -18,7 +18,11 @@ ns.Navigator = Nav
 Nav.TICK = 0.2            -- seconds between updates (UI/Arrow.lua)
 Nav.SWITCH = 0.8          -- a new spot must be this much nearer to take over
 Nav.ARRIVE_YARDS = 25
-Nav.WAIT = 4              -- seconds in reach without a node: the spot is empty
+-- A vein or herb is only called empty this close: the game always picks a
+-- node in gather reach (~5 yd), but further off it may wait till 13-15 yd
+-- (measured), and a spot can be a few yards off the node itself.
+Nav.CHECK_YARDS = 8
+Nav.WAIT = 4              -- seconds that close without a node: the spot is empty
 Nav.EMPTY_FOR = 600       -- an empty spot comes back after this long
 Nav.GATHERED_YARDS = 30
 Nav.EMPTY_YARDS = 20      -- a spot this close to one found empty is the same node
@@ -295,10 +299,11 @@ function Nav.Update(now)
         view.state = "empty"
         return view
     end
-    -- in reach and no node picked for a while: nothing there now. A pool is
-    -- never picked: it waits longer, and while you fish there it stays
-    if bestYards <= Nav.ARRIVE_YARDS then
-        local pool = best.category == "fish"
+    -- on the spot and no node picked for a while: nothing there now. A pool
+    -- is never picked and is fished from afar: it counts from further off,
+    -- waits longer, and while you fish there it stays
+    local pool = best.category == "fish"
+    if bestYards <= (pool and Nav.ARRIVE_YARDS or Nav.CHECK_YARDS) then
         arrivedAt = arrivedAt or now
         if pool and ns.SoftTarget and ns.SoftTarget.Fishing and ns.SoftTarget.Fishing() then arrivedAt = now end
         local wait = pool and Nav.FISH_WAIT or Nav.WAIT
