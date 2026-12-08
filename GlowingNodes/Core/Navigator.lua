@@ -18,11 +18,16 @@ ns.Navigator = Nav
 Nav.TICK = 0.2            -- seconds between updates (UI/Arrow.lua)
 Nav.SWITCH = 0.8          -- a new spot must be this much nearer to take over
 Nav.ARRIVE_YARDS = 25
--- A vein or herb is only called empty this close: the game always picks a
--- node in gather reach (~5 yd), but further off it may wait till 13-15 yd
--- (measured), and a spot can be a few yards off the node itself.
-Nav.CHECK_YARDS = 8
-Nav.WAIT = 4              -- seconds that close without a node: the spot is empty
+-- A vein or herb is called empty from CHECK_YARDS: the game picks a node
+-- by 13-15 yd (measured; herbs glow under 20), so standing that close with
+-- the spot ahead of you (within AHEAD of your facing) and nothing picked for
+-- WAIT seconds, nothing is there now and the arrow goes on. Nearer than
+-- NEAR_YARDS it counts whichever way you face. Further off the game can't
+-- tell: it picks no node at 45 yd, there or not.
+Nav.CHECK_YARDS = 20
+Nav.NEAR_YARDS = 8
+Nav.AHEAD = math.rad(70)
+Nav.WAIT = 2.5            -- seconds that close without a node: the spot is empty
 Nav.EMPTY_FOR = 600       -- an empty spot comes back after this long
 Nav.GATHERED_YARDS = 30
 Nav.EMPTY_YARDS = 20      -- a spot this close to one found empty is the same node
@@ -293,7 +298,13 @@ function Nav.Update(now)
             best, bestAngle, bestYards = keep, angle, yards
         end
     end
-    if not SameSpot(best, target) then arrivedAt = nil end
+    -- another spot: the wait starts over, unless it is one of the same
+    -- bunch (the database lists copper, tin and silver where one vein grows,
+    -- and the nearest of them changes as you walk up)
+    if not SameSpot(best, target) and not (best and target and best.mapID == target.mapID
+        and (best.wx - target.wx) ^ 2 + (best.wy - target.wy) ^ 2 <= Nav.EMPTY_YARDS ^ 2) then
+        arrivedAt = nil
+    end
     target = best
     if not best then
         view.state = "empty"
@@ -303,7 +314,17 @@ function Nav.Update(now)
     -- is never picked and is fished from afar: it counts from further off,
     -- waits longer, and while you fish there it stays
     local pool = best.category == "fish"
-    if bestYards <= (pool and Nav.ARRIVE_YARDS or Nav.CHECK_YARDS) then
+    local turn = (bestAngle - facing + math.pi) % (2 * math.pi) - math.pi
+    -- the wait starts with the spot ahead (or under you) and goes on while
+    -- you stay that close, whichever way you turn to look for it
+    local checking
+    if pool then
+        checking = bestYards <= Nav.ARRIVE_YARDS
+    else
+        checking = bestYards <= Nav.CHECK_YARDS
+            and (arrivedAt ~= nil or bestYards <= Nav.NEAR_YARDS or math.abs(turn) <= Nav.AHEAD)
+    end
+    if checking then
         arrivedAt = arrivedAt or now
         if pool and ns.SoftTarget and ns.SoftTarget.Fishing and ns.SoftTarget.Fishing() then arrivedAt = now end
         local wait = pool and Nav.FISH_WAIT or Nav.WAIT
