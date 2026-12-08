@@ -14,7 +14,7 @@ local L = ns.L
 local W = ns.W
 
 local MAP_W, MAP_H = 497, 331 -- the game's zone maps are 3:2
-local PLATE_X, PLATE_Y = 15, 30
+local PLATE_X, PLATE_Y = math.floor((ns.W.COL.W - MAP_W - 10) / 2), 30 -- centred across the book
 local KINDS = { "ore", "herb", "skin", "fish" } -- the filters under the map
 local RECORD_KINDS = { "ore", "herb", "skin" } -- what goes in the log (pools always do)
 local RECENT = 12
@@ -254,7 +254,11 @@ function ns.BuildMapPage(page)
         p:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         p.isArea = isArea
         p:SetScript("OnEnter", function(self)
-            Pins.Tooltip(self, self.node)
+            if self.node.db and self.cluster then
+                Pins.SpotTooltip(self, self.cluster, self.node)
+            else
+                Pins.Tooltip(self, self.node)
+            end
             if not self.node.db then
                 GameTooltip:AddLine(L.PIN_DELETE_HINT, 0.6, 0.6, 0.6)
                 GameTooltip:Show()
@@ -299,7 +303,7 @@ function ns.BuildMapPage(page)
                         p:SetSize(s, s)
                     end
                     local x, y = G.Decode(key)
-                    p.node, p.key, p.mapID = node, key, mapID
+                    p.node, p.key, p.mapID, p.cluster = node, key, mapID, nil
                     if isArea then p.tex:SetVertexColor(Pins.Color(node.k)) else Pins.Paint(p.tex, node) end
                     p:SetAlpha((query == "" or hit) and (isArea and 1 or Pins.Alpha(node)) or 0.22)
                     p:ClearAllPoints()
@@ -308,26 +312,33 @@ function ns.BuildMapPage(page)
                 end
             end
         end
-        -- the database's spots (Core/NodeDB.lua): fainter and smaller
-        if mapID then
+        -- the database's spots (Core/NodeDB.lua): fainter and smaller, near
+        -- spots of one kind as one point (NodeDB.Clusters)
+        local clusters = mapID and ns.NodeDB.Enabled() and ns.NodeDB.Clusters(mapID)
+        if clusters then
             local size = math.max(ns.db.map.pinSize - Pins.DB_SMALLER, 6)
             local cw, ch = CW(), CH()
-            ns.NodeDB.Each(mapID, function(key, node)
-                if ns.db.map.show[node.k] and ns.Catalog.ShownNode(node) then
-                    local hit = query ~= "" and MatchName(node, query) ~= nil
+            for _, cluster in ipairs(clusters) do
+                local node = Pins.ShownOf(cluster)
+                if node then
+                    local hit = false
+                    if query ~= "" then
+                        for _, other in ipairs(cluster.nodes) do
+                            if MatchName(other, query) ~= nil then node, hit = other, true break end
+                        end
+                    end
                     n = n + 1
                     local p = Pin(n)
                     local s = hit and math.floor(size * 1.4 + 0.5) or size
                     p:SetSize(s, s)
-                    local x, y = G.Decode(key)
-                    p.node, p.key, p.mapID = node, key, mapID
+                    p.node, p.key, p.mapID, p.cluster = node, cluster.key, mapID, cluster
                     Pins.Paint(p.tex, node)
                     p:SetAlpha((query == "" or hit) and Pins.DB_ALPHA or 0.12)
                     p:ClearAllPoints()
-                    p:SetPoint("CENTER", content, "TOPLEFT", x * cw, -y * ch)
+                    p:SetPoint("CENTER", content, "TOPLEFT", cluster.x * cw, -cluster.y * ch)
                     p:Show()
                 end
-            end)
+            end
         end
         return n + a
     end
@@ -949,20 +960,20 @@ function ns.BuildMapPage(page)
     for _, kind in ipairs(RECORD_KINDS) do
         record:Add(W.Check(record, L["CAT_" .. kind], kind == "skin" and L.MAP_RECORD_SKIN_TIP or L.MAP_RECORD_TIP,
             function() return ns.db.map.record[kind] end,
-            function(v) ns.SetMap("record", v, kind) end), 22)
+            function(v) ns.SetMap("record", v, kind) end), 26)
     end
     local show = W.Section(optPanel, L.MAP_SHOW, PANEL_W - 24, 162)
     show:SetPoint("TOPLEFT", PANEL_W - 12, -10)
     page.mine = show:Add(W.Check(show, L.MAP_MINE, L.MAP_MINE_TIP,
-        function() return ns.db.map.mine ~= false end, function(v) ns.SetMap("mine", v) end), 22)
+        function() return ns.db.map.mine ~= false end, function(v) ns.SetMap("mine", v) end), 26)
     page.database = show:Add(W.Check(show, L.MAP_DATABASE, L.MAP_DATABASE_TIP,
-        function() return ns.db.map.database end, function(v) ns.SetMap("database", v) end), 22)
+        function() return ns.db.map.database end, function(v) ns.SetMap("database", v) end), 26)
     show:Add(W.Check(show, L.MAP_WORLD, L.MAP_WORLD_TIP,
-        function() return ns.db.map.worldMap end, function(v) ns.SetMap("worldMap", v) end), 22)
+        function() return ns.db.map.worldMap end, function(v) ns.SetMap("worldMap", v) end), 26)
     show:Add(W.Check(show, L.MAP_MINIMAP, L.MAP_MINIMAP_TIP,
-        function() return ns.db.map.minimap end, function(v) ns.SetMap("minimap", v) end), 22)
+        function() return ns.db.map.minimap end, function(v) ns.SetMap("minimap", v) end), 26)
     show:Add(W.Slider(show, L.MAP_PIN_SIZE, 6, 20, 1,
-        function() return ns.db.map.pinSize end, function(v) ns.SetMap("pinSize", v) end), 44)
+        function() return ns.db.map.pinSize end, function(v) ns.SetMap("pinSize", v) end), 48)
     local clearZone = W.Button(optPanel, L.MAP_CLEAR_ZONE, PANEL_W - 24, function()
         if not shown then return end
         local name, id = G.MapName(shown), shown

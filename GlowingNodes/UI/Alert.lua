@@ -1,9 +1,13 @@
 -- Alert.lua
--- "Node found" card, in the spirit of RareScanner's: a small square of the
--- notebook's leather with the material's icon in a brass ring, the node's
--- name on a paper label, the level it needs and how you stand. It appears
--- when a node starts to glow, stays while the node is your interact target
--- and for a few seconds after. Drag it anywhere; right-click closes it.
+-- "Node found" ribbon: a dark strip of Forever's own profession card (the
+-- mining, herbalism, skinning or lockpicking one, with its sketch) in a
+-- riveted bronze frame, the material's icon in a bronze ring, what was
+-- found, the node's name, the level it needs as a big number and how you
+-- stand, and a thin copper line for the time it has left. It slides in when
+-- a node starts to glow, stays while the node is your interact target and
+-- for a few seconds after, and goes at once when you gather it. Drag it
+-- anywhere; right-click closes it. Where the client lacks Forever's art,
+-- our older leather pieces stand in.
 local _, ns = ...
 local L = ns.L
 local W = ns.W
@@ -12,73 +16,124 @@ local Data, Skills, Glow = ns.NodeData, ns.Skills, ns.Glow
 local Alert = {}
 ns.Alert = Alert
 
-local SIZE = 256
+local WIDTH, HEIGHT = 400, 92
+Alert.WIDTH, Alert.HEIGHT = WIDTH, HEIGHT
 local FADE_IN, FADE_OUT = 0.22, 0.45
+local TIMER_W = WIDTH - 24
+
+-- the card behind each kind
+Alert.CARDS = {
+    ore = "profession-overview-card-mining-c60",
+    herb = "profession-overview-card-herbalism-c60",
+    skin = "profession-overview-card-skinning-c60",
+    chest = "profession-overview-card-lockpicking-c60",
+}
+local CARD_ANY = "profession-overview-card-c60"
 
 local function Hex(r, g, b)
     return ("%02x%02x%02x"):format(r * 255, g * 255, b * 255)
 end
 
+-- "Level" alone, from "Level %s" in the client's language
+local function LevelWord()
+    return (L.ALERT_LEVEL:gsub("%%s", ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 -- The card itself, used by the live alert and by the preview in the window
 function Alert.NewCard(parent)
     local c = CreateFrame("Frame", nil, parent)
-    c:SetSize(SIZE, SIZE)
+    c:SetSize(WIDTH, HEIGHT)
+    c.dark = true -- a dark card: its words stay light, even shown on the notebook's paper
 
-    c.edge = W.Tex(c, "alert_edge", "BACKGROUND", -2)
-    c.edge:SetAllPoints()
-    c.edge:SetBlendMode("ADD")
-    local body = W.Tex(c, "alert", "BACKGROUND", 0)
-    body:SetAllPoints()
+    c.bg = c:CreateTexture(nil, "BACKGROUND", nil, 0)
+    c.bg:SetPoint("TOPLEFT", 3, -3)
+    c.bg:SetPoint("BOTTOMRIGHT", -3, 3)
+    c.frame = W.AtlasNineSlice(c, "heavybronze-frame-basic-c60", 20, 20, 5, "BORDER", 0)
+    if not c.frame then
+        -- no Forever art: our leather and its edge
+        c.bg:SetTexture(ns.ART .. "alert")
+    end
+    for _, corner in ipairs({ "tl", "tr", "bl", "br" }) do
+        local name = "heavybronze-horz-cornerbracket-" .. corner .. "-c60"
+        if W.HasAtlas(name) then
+            local t = W.Atlas(c, name, "BORDER", 1)
+            t:SetSize(32, 32)
+            local v = corner:sub(1, 1) == "t" and "TOP" or "BOTTOM"
+            local h = corner:sub(2, 2) == "l" and "LEFT" or "RIGHT"
+            t:SetPoint(v .. h, h == "LEFT" and -9 or 9, v == "TOP" and 9 or -9)
+        end
+    end
 
-    c.title = W.GoldText(c, 15)
-    c.title:SetPoint("TOP", 0, -30)
-    c.title:SetJustifyH("CENTER")
-
-    c.halo = W.Tex(c, "emblem_glow", "BORDER")
-    c.halo:SetSize(112, 112)
-    c.halo:SetPoint("CENTER", c, "TOP", 0, -92)
+    -- the icon in its ring, a soft halo of the kind's colour behind
+    c.halo = W.Tex(c, "emblem_glow", "BORDER", 2)
+    c.halo:SetSize(96, 96)
+    c.halo:SetPoint("CENTER", c, "LEFT", 50, 0)
     c.halo:SetBlendMode("ADD")
     c.icon = c:CreateTexture(nil, "ARTWORK")
-    c.icon:SetSize(50, 50)
+    c.icon:SetSize(58, 58)
     c.icon:SetPoint("CENTER", c.halo, "CENTER")
     c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local ring = W.Tex(c, "socket", "OVERLAY")
-    ring:SetSize(78, 78)
-    ring:SetPoint("CENTER", c.halo, "CENTER")
+    W.Round(c.icon)
+    c.ring = W.Atlas(c, "legacy-tree-frame-ring-big-c60", "OVERLAY", 0, "socket")
+    c.ring:SetSize(80, 80)
+    c.ring:SetPoint("CENTER", c.halo, "CENTER")
 
-    c.name = W.Text(c, 14, W.INK, W.NAME_FONT) -- the game's name for the node
-    c.name:SetPoint("CENTER", c, "TOP", 0, -153)
-    c.name:SetWidth(164)
-    c.name:SetJustifyH("CENTER")
+    c.title = W.Text(c, 11, W.TAN, W.FONT, "OUTLINE")
+    c.title:SetPoint("TOPLEFT", 104, -14)
+
+    c.name = W.Text(c, 22, { 1, 1, 1 }, W.NAME_FONT, "OUTLINE") -- the game's name for the node
+    c.name:SetPoint("LEFT", c, "LEFT", 104, 2)
+    c.name:SetWidth(220)
     c.name:SetWordWrap(false)
 
-    c.level = W.GoldText(c, 19, W.FONT)
-    c.level:SetPoint("CENTER", c, "TOP", 0, -190)
-    c.level:SetJustifyH("CENTER")
-    c.level:SetFont(W.FONT, 19, "OUTLINE")
+    c.info = W.Text(c, 11, W.TAN, W.FONT, "OUTLINE")
+    c.info:SetPoint("BOTTOMLEFT", 104, 16)
+    c.info:SetWidth(230)
+    c.info:SetWordWrap(false)
 
-    c.info = W.Text(c, 11, W.TAN)
-    c.info:SetPoint("CENTER", c, "TOP", 0, -214)
-    c.info:SetJustifyH("CENTER")
-    c.info:SetShadowOffset(1, -1)
-    c.info:SetShadowColor(0, 0, 0, 0.9)
+    -- the level as a big number, the word under it
+    c.level = W.Text(c, 30, { 1, 1, 1 }, W.FONT, "OUTLINE")
+    c.level:SetPoint("RIGHT", c, "RIGHT", -18, 6)
+    c.level:SetJustifyH("RIGHT")
+    c.levelWord = W.Text(c, 11, W.TAN, W.FONT, "OUTLINE")
+    c.levelWord:SetPoint("TOPRIGHT", c.level, "BOTTOMRIGHT", 0, -1)
+    c.levelWord:SetJustifyH("RIGHT")
+
+    -- the time left: a thin copper line along the bottom
+    c.timer = W.Atlas(c, "_minimal_sliderbar_middle-c60", "ARTWORK", 1, "f_track")
+    c.timer:SetHeight(3)
+    c.timer:SetPoint("BOTTOMLEFT", 12, 7)
+    c.timer:SetWidth(TIMER_W)
 
     c.t = 0
     c.pulse = 0
     c:SetScript("OnUpdate", function(self, elapsed)
         self.t = self.t + elapsed
         self.pulse = math.max(self.pulse - elapsed / 3, 0)
-        local base = 0.28 + 0.5 * self.pulse
-        self.edge:SetAlpha(base + (0.12 + 0.3 * self.pulse) * math.sin(self.t * 4))
-        self.halo:SetAlpha(0.65 + 0.25 * math.sin(self.t * 2.2))
+        self.halo:SetAlpha(0.45 + 0.4 * self.pulse + 0.15 * math.sin(self.t * 2.2))
     end)
+
+    -- 0..1 of its time left (nil: full)
+    function c:SetTimeLeft(frac)
+        frac = math.max(0, math.min(frac or 1, 1))
+        if frac <= 0 then
+            self.timer:Hide()
+        else
+            self.timer:SetWidth(TIMER_W * frac)
+            self.timer:Show()
+        end
+    end
 
     -- info: { category, name, required, skill, hasProf, state, objectID, icon }
     function c:Fill(info)
         local cat = info.category or "ore"
         local col = ns.db[cat] and ns.db[cat].color or { r = 1, g = 1, b = 1 }
-        self.edge:SetVertexColor(col.r, col.g, col.b)
         self.halo:SetVertexColor(col.r, col.g, col.b)
+        if self.frame then
+            local card = Alert.CARDS[cat] or CARD_ANY
+            if not W.HasAtlas(card) then card = CARD_ANY end
+            W.SetAtlas(self.bg, card)
+        end
         local rare = info.rare and ns.db.rare ~= false
         self.title:SetText(rare and L.ALERT_TITLE_RARE or L["ALERT_TITLE_" .. cat])
         self.icon:SetTexture(info.icon or Data.IconFor(cat, info.required, info.name))
@@ -88,17 +143,19 @@ function Alert.NewCard(parent)
             self.name:SetText(info.name or "")
         end
         local state = L["ALERT_STATE_" .. (info.state or "ready")]
-        if not ns.PROFESSIONS[cat] then
+        self:SetTimeLeft(1)
+        if not ns.PROFESSIONS[cat] or info.hidden then
             -- a chest: nothing to level, only whether it's in reach
             self.level:SetText("")
-            self.info:SetText(state)
-            return
-        end
-        if info.hidden then
-            self.level:SetText("")
+            self.levelWord:SetText("")
+            if not ns.PROFESSIONS[cat] then
+                self.info:SetText(state)
+                return
+            end
         else
             local text, r, g, b = Glow.NumberFor(info.required, info.skill, false, info.hasProf)
-            self.level:SetText(L.ALERT_LEVEL:format("|cff" .. Hex(r, g, b) .. text .. "|r"))
+            self.level:SetText("|cff" .. Hex(r, g, b) .. text .. "|r")
+            self.levelWord:SetText(LevelWord())
         end
         local mine = info.hasProf and L.ALERT_MINE:format(info.skill or 0)
             or L.ALERT_NOPROF:format(L["PROF_" .. cat])
@@ -137,10 +194,10 @@ end
 
 local function Build()
     frame = CreateFrame("Frame", "GlowingNodesAlert", UIParent)
-    frame:SetSize(SIZE, SIZE)
+    frame:SetSize(WIDTH, HEIGHT)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
-    frame:SetClampRectInsets(14, -14, -14, 14)
+    frame:SetClampRectInsets(-12, 12, 12, -12)
     frame:EnableMouse(true)
     frame:SetMovable(true)
     frame:RegisterForDrag("LeftButton")
@@ -150,10 +207,12 @@ local function Build()
     frame.card = card
 
     local close = CreateFrame("Button", nil, frame)
-    close:SetSize(24, 24)
-    close:SetPoint("CENTER", frame, "TOPRIGHT", -48, -31)
-    local x = W.Tex(close, "close", "OVERLAY", 3)
+    close:SetSize(20, 20)
+    close:SetPoint("CENTER", frame, "TOPRIGHT", -4, -4)
+    close:SetFrameLevel(frame:GetFrameLevel() + 5)
+    local x = W.Atlas(close, "redbutton-exit-c60", "OVERLAY", 3, "close")
     x:SetAllPoints()
+    frame.close = close
     close:SetScript("OnEnter", function() x:SetVertexColor(1.25, 1.15, 0.95) end)
     close:SetScript("OnLeave", function() x:SetVertexColor(1, 1, 1) end)
     close:SetScript("OnClick", function() Alert:Dismiss() end)
@@ -186,10 +245,14 @@ local function Build()
             end
         elseif not Alert.preview and shownGuid then
             local cur = ns.SoftTarget.current
+            local duration = Settings().duration or 10
             if cur and (cur.id or cur.guid) == shownGuid then
                 lastSeen = GetTime()
-            elseif GetTime() - (lastSeen or 0) > (Settings().duration or 10) then
+                card:SetTimeLeft(1)
+            elseif GetTime() - (lastSeen or 0) > duration then
                 fading, fadeT = "out", self:GetAlpha() or 1
+            else
+                card:SetTimeLeft(1 - (GetTime() - (lastSeen or 0)) / duration)
             end
         end
     end)
@@ -269,6 +332,11 @@ end
 
 ns.On("NodeFound", function(target) Alert:Show(target) end)
 ns.On("NodeUpdate", function(target) Alert:Update(target) end)
+-- the node was gathered: its card goes at once, not after its time (a
+-- catch from a pool leaves it, the card isn't about the pool)
+ns.On("Gathered", function(kind)
+    if kind ~= "fish" and not Alert.preview then Alert:Dismiss() end
+end)
 ns.On("Changed", function(key)
     if not frame then return end
     if key == "alert.scale" or key == "*" then Place() end

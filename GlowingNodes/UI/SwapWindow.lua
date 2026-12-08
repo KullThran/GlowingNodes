@@ -17,25 +17,15 @@ local SW = {}
 ns.SwapWindow = SW
 
 SW.NAME = "GlowingNodesSwapWindow"
-SW.WIDTH, SW.HEIGHT = 640, 432
-SW.COLUMN = 170     -- the weapon's and the pole's: their plates and pickers
+SW.WIDTH, SW.HEIGHT = 680, 486
+SW.COLUMN = 180     -- the weapon's and the pole's: their panels and pickers
+SW.MIDDLE = 212     -- the character's panel
 SW.LIST = 250       -- a picker's list: room for long names
 SW.SPIN = 0.5       -- radians a second: the weapon and the pole
 SW.TURN = 0.22      -- the character
 SW.LOAD_WAIT = 3    -- seconds for a model to show before its icon stands in
 
 local MAIN, OFF = 16, 17
-
--- The book's leather (f_window, as the options window draws it) without its
--- title plate and its divider: patches of the same texture laid over them.
--- In the art's pixels: where, size, and where from (mirrored: flipped).
-local ART_W, ART_H, TEX_W, TEX_H = 1060, 707, 2048, 1024
-local PATCHES = {
-    { 0, 0, 420, 92, 500, 0 },          -- the title plate: plain top border
-    { 0, 40, 21, 92, 0, 200 },          -- the left border beside it
-    { 258, 60, 30, 630, 290, 60 },      -- the divider: plain leather
-    { 0, 0, 60, 60, 1000, 0, true },    -- the top-left corner: the top-right one, flipped
-}
 
 local function Pass(ok, ...)
     if ok then return ... end
@@ -90,26 +80,6 @@ end
 -- The frame
 ---------------------------------------------------------------------------
 
-local function Leather(f)
-    local kx, ky = SW.WIDTH / ART_W, SW.HEIGHT / ART_H
-    local shadow = W.Tex(f, "fx_halo", "BACKGROUND", -8)
-    shadow:SetPoint("TOPLEFT", -50, 40)
-    shadow:SetPoint("BOTTOMRIGHT", 50, -56)
-    shadow:SetVertexColor(0, 0, 0, 0.7)
-    local book = W.Tex(f, "f_window", "BACKGROUND", -7)
-    book:SetAllPoints()
-    book:SetTexCoord(0, ART_W / TEX_W, 0, ART_H / TEX_H)
-    for i, p in ipairs(PATCHES) do
-        local x, y, w, h, sx, sy, flip = unpack(p, 1, 7)
-        local t = W.Tex(f, "f_window", "BACKGROUND", -7 + i)
-        t:SetPoint("TOPLEFT", f, "TOPLEFT", x * kx, -y * ky)
-        t:SetSize(w * kx, h * ky)
-        local l, r = sx / TEX_W, (sx + w) / TEX_W
-        if flip then l, r = r, l end
-        t:SetTexCoord(l, r, sy / TEX_H, (sy + h) / TEX_H)
-    end
-end
-
 -- a gold "Worn" tag on a plate's corner
 local function WornTag(plate)
     local tag = CreateFrame("Frame", nil, plate)
@@ -127,9 +97,10 @@ local function WornTag(plate)
 end
 
 -- a section head ("Your weapon") with its rule, over a plate
+local HEAD_Y, PANEL_Y = 82, 112
 local function Head(f, text, x, width)
     local s = W.Section(f, text, width, 20)
-    s:SetPoint("TOPLEFT", x, -60)
+    s:SetPoint("TOPLEFT", x, -HEAD_Y)
     return s
 end
 
@@ -139,12 +110,12 @@ end
 local function ItemStage(plate)
     local stage = {}
     local icon = plate:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(54, 54)
-    icon:SetPoint("CENTER", 0, 6)
+    icon:SetSize(58, 58)
+    icon:SetPoint("CENTER", 0, 4)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     W.Round(icon) -- round: no corner past the ring
-    local ring = W.Tex(plate, "f_navring", "OVERLAY")
-    ring:SetSize(70, 70)
+    local ring = W.Atlas(plate, "profession-ring-frame-c60", "OVERLAY", 0, "f_navring")
+    ring:SetSize(84, 84)
     ring:SetPoint("CENTER", icon, "CENTER", 0, 0)
     local ok, model = pcall(CreateFrame, "PlayerModel", nil, plate)
     if not (ok and model and model.SetItem) then model = nil end
@@ -245,22 +216,6 @@ local function Character(plate)
     return ch
 end
 
--- a button that shows which view is on (as the Fishing tab's two views)
-local function ViewButton(f, label, x, onClick)
-    local b = W.Button(f, label, 86, onClick)
-    b:SetPoint("TOPLEFT", x, -314)
-    local lit = W.Tex(b, "f_tab_glow", "ARTWORK", 1)
-    lit:SetPoint("TOPLEFT", 2, -2)
-    lit:SetPoint("BOTTOMRIGHT", -2, 2)
-    function b.Paint(on)
-        local r, g, bb = unpack(W.accent)
-        lit:SetVertexColor(r, g, bb, on and 0.45 or 0)
-        local c = on and W.GOLD or W.INK_SOFT
-        b.text:SetTextColor(c[1], c[2], c[3])
-    end
-    return b
-end
-
 -- What you can pick, filled on each refresh (a selector reads its table then)
 parts.mains, parts.offs, parts.poles = {}, {}, {}
 SW.gear = {} -- what the window shows: weapon, off, pole
@@ -330,85 +285,99 @@ local function Build()
     tinsert(UISpecialFrames, SW.NAME) -- Esc closes it
     frame = f
 
-    Leather(f)
-    local title = W.GoldText(f, 21)
-    title:SetPoint("TOPLEFT", 24, -12)
+    -- Forever's bronze in its studded frame, as the notebook
+    W.ForeverFrame(f, SW.WIDTH, SW.HEIGHT, 40)
+
+    -- the heading: a pole in a bronze ring, the title beside it
+    local badge = f:CreateTexture(nil, "ARTWORK")
+    badge:SetSize(34, 34)
+    badge:SetPoint("TOPLEFT", 34, -26)
+    badge:SetTexture("Interface\\Icons\\Trade_Fishing")
+    badge:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.Round(badge)
+    local badgeRing = W.Atlas(f, "profession-ring-frame-c60", "OVERLAY", 0, "f_navring")
+    badgeRing:SetSize(50, 50)
+    badgeRing:SetPoint("CENTER", badge, "CENTER")
+    local title = W.GoldText(f, 22)
+    title:SetPoint("TOPLEFT", badge, "TOPRIGHT", 14, 2)
     title:SetText(L.SW_TITLE)
     local subtitle = W.Text(f, 11, W.TAN)
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 2, -1)
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -2)
     subtitle:SetText(L.SW_SUBTITLE)
+    parts.title, parts.subtitle = title, subtitle
 
-    local close = CreateFrame("Button", nil, f)
-    close:SetSize(26, 26)
-    close:SetPoint("TOPRIGHT", -14, -12)
-    local x = W.Tex(close, "f_close", "ARTWORK")
-    x:SetAllPoints()
-    x:SetVertexColor(0.88, 0.88, 0.88)
-    close:SetScript("OnEnter", function() x:SetVertexColor(1, 1, 1) end)
-    close:SetScript("OnLeave", function() x:SetVertexColor(0.88, 0.88, 0.88) end)
-    close:SetScript("OnClick", function() f:Hide() end)
-    W.Tooltip(close, CLOSE or "Close")
+    parts.close = W.ForeverClose(f)
 
     local Swap = ns.Swap
     local C = SW.COLUMN
+    local LX, MX = 34, (SW.WIDTH - SW.MIDDLE) / 2
+    local PX = SW.WIDTH - 34 - C
 
     -- left: your weapon, and under it what goes back on: the main hand and the off-hand
-    Head(f, L.SW_WEAPON, 28, C + 4)
-    local wPlate = W.Plate(f, C, 178)
-    wPlate:SetPoint("TOPLEFT", 28, -94)
+    Head(f, L.SW_WEAPON, LX, C)
+    local wPlate = W.ForeverPanel(f, C, 176)
+    wPlate:SetPoint("TOPLEFT", LX, -PANEL_Y)
     parts.weapon = ItemStage(wPlate)
     parts.weaponWorn = WornTag(wPlate)
     parts.mainPick = Picker(f, parts.mains, Named, function() return SW.gear.weapon end, Swap.PickWeapon)
-    parts.mainPick:SetPoint("TOPLEFT", wPlate, "BOTTOMLEFT", 0, -8)
+    parts.mainPick:SetPoint("TOPLEFT", wPlate, "BOTTOMLEFT", 0, -10)
     parts.offPick = Picker(f, parts.offs, function(v) return v == 0 and L.SW_NO_OFFHAND or Named(v) end,
         function() return SW.gear.off or 0 end, function(v) Swap.PickOff(v ~= 0 and v or nil) end)
     parts.offPick:SetPoint("TOPLEFT", parts.mainPick, "BOTTOMLEFT", 0, -6)
-    parts.weaponNote = Note(f, wPlate, -8)       -- nothing to pick: why
+    parts.weaponNote = Note(f, wPlate, -10)       -- nothing to pick: why
     parts.weaponSlot = Note(f, parts.mainPick, -8) -- no off-hand to pick: where it's worn
 
-    -- middle: how you'd look
-    Head(f, L.SW_LOOK, 232, 184)
-    local cPlate = W.Plate(f, 176, 212)
-    cPlate:SetPoint("TOPLEFT", 232, -94)
+    -- middle: how you'd look, and Forever's tabs to try the weapon or the pole on
+    Head(f, L.SW_LOOK, MX, SW.MIDDLE)
+    local cPlate = W.ForeverPanel(f, SW.MIDDLE, 216)
+    cPlate:SetPoint("TOPLEFT", MX, -PANEL_Y)
     parts.character = Character(cPlate)
-    parts.viewWeapon = ViewButton(f, L.SW_VIEW_WEAPON, 232, function() SW.View("weapon") end)
-    parts.viewPole = ViewButton(f, L.SW_VIEW_POLE, 322, function() SW.View("pole") end)
+    parts.views = W.InternalTabs(f, { { "weapon", L.SW_VIEW_WEAPON, "Interface\\Icons\\INV_Sword_04" },
+        { "pole", L.SW_VIEW_POLE, "Interface\\Icons\\INV_Fishingpole_02" } },
+        function() return SW.view end, function(v)
+            if v == "pole" and not SW.gear.pole then return end
+            SW.View(v)
+        end, { size = 13 })
+    parts.views:SetPoint("TOP", cPlate, "BOTTOM", 0, -6)
+    parts.viewWeapon, parts.viewPole = parts.views.buttons[1], parts.views.buttons[2]
 
     -- right: your pole, and which one goes on
-    local PX = SW.WIDTH - 28 - C
-    Head(f, L.SW_POLE, PX, C + 4)
-    local pPlate = W.Plate(f, C, 178)
-    pPlate:SetPoint("TOPLEFT", PX, -94)
+    Head(f, L.SW_POLE, PX, C)
+    local pPlate = W.ForeverPanel(f, C, 176)
+    pPlate:SetPoint("TOPLEFT", PX, -PANEL_Y)
     parts.pole = ItemStage(pPlate)
     parts.poleWorn = WornTag(pPlate)
     parts.polePick = Picker(f, parts.poles, Named, function() return SW.gear.pole end, Swap.PickPole, true)
-    parts.polePick:SetPoint("TOPLEFT", pPlate, "BOTTOMLEFT", 0, -8)
-    parts.poleNote = Note(f, pPlate, -8)
+    parts.polePick:SetPoint("TOPLEFT", pPlate, "BOTTOMLEFT", 0, -10)
+    parts.poleNote = Note(f, pPlate, -10)
 
-    -- under them: after fishing (the same setting as the Fishing tab's)
+    -- the tray along the bottom: after fishing, and the swap
+    local tray = W.ForeverPanel(f, SW.WIDTH - 2 * LX, 68)
+    tray:SetPoint("BOTTOMLEFT", LX, 30)
+    parts.tray = tray
     local cfg = function() return ns.db.fish end
-    parts.idle = W.Check(f, L.WEAPON_IDLE, L.WEAPON_IDLE_TIP, function() return cfg().weaponIdle end,
-        function(v) ns.SetCat("fish", "weaponIdle", v) end)
-    parts.idle:SetPoint("TOPLEFT", 34, -358)
+    parts.idle = W.Check(tray, L.WEAPON_IDLE, L.WEAPON_IDLE_TIP, function() return cfg().weaponIdle end,
+        function(v) ns.SetCat("fish", "weaponIdle", v) end, true)
+    parts.idle:SetPoint("TOPLEFT", 14, -12)
     -- as wide as its label in this language, the seconds right after it
     local labelW = math.ceil(parts.idle.text:GetStringWidth() or 110)
     parts.idle:SetWidth(27 + labelW)
-    parts.idleSecs = W.Selector(f, "", ns.Swap.IDLE_SECONDS, function(v) return L.SECONDS:format(v) end,
+    parts.idleSecs = W.Selector(tray, "", ns.Swap.IDLE_SECONDS, function(v) return L.SECONDS:format(v) end,
         function() return cfg().weaponIdleSecs or 15 end, function(v) ns.SetCat("fish", "weaponIdleSecs", v) end,
         0, { boxWidth = 96 })
     parts.idleSecs:SetWidth(96)
     parts.idleSecs:SetPoint("LEFT", parts.idle, "RIGHT", 8, 0)
     W.Tooltip(parts.idleSecs.well, L.WEAPON_IDLE, L.WEAPON_IDLE_TIP)
-    parts.countdown = W.Text(f, 11, W.INK_SOFT)
-    parts.countdown:SetPoint("TOPLEFT", 34, -386)
-    parts.countdown:SetPoint("RIGHT", f, "LEFT", PX - 16, 0)
+    parts.countdown = W.Text(tray, 11, W.TAN)
+    parts.countdown:SetPoint("TOPLEFT", 16, -42)
+    parts.countdown:SetPoint("RIGHT", tray, "RIGHT", -(C + 30), 0)
     parts.countdown:SetJustifyH("LEFT")
 
-    -- and the swap
-    parts.swap = W.Button(f, "", C, function()
+    -- and the swap: Forever's red button
+    parts.swap = W.RedButton(tray, "", C, function()
         if ns.Swap.SwapNow() then PlaySound(SOUNDKIT and SOUNDKIT.PUT_DOWN_LARGE_WEAPON or 1203) end
-    end)
-    parts.swap:SetPoint("TOPLEFT", PX, -356)
+    end, 28)
+    parts.swap:SetPoint("TOPRIGHT", -14, -10)
     parts.swap:HookScript("OnEnter", function(self)
         if not InCombat() then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -416,7 +385,7 @@ local function Build()
         GameTooltip:Show()
     end)
     parts.swap:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    parts.key = W.Text(f, 11, W.INK_SOFT)
+    parts.key = W.Text(tray, 11, W.TAN)
     parts.key:SetPoint("TOP", parts.swap, "BOTTOM", 0, -6)
 
     local since = 0
@@ -514,9 +483,9 @@ function SW.Refresh()
         SW.shownLook = look
         parts.character.Show(hands)
     end
-    parts.viewWeapon.Paint(SW.view == "weapon")
-    parts.viewPole.Paint(SW.view == "pole")
+    parts.views.Paint()
     parts.viewPole:SetEnabled(pole ~= nil)
+    parts.viewPole:SetAlpha(pole and 1 or 0.5)
 
     -- the swap: what it would do, and not in combat (the button on screen does it then)
     local state = ns.Swap.State()

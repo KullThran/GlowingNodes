@@ -23,11 +23,44 @@ Skinning zones (Data/SkinAreas.lua)
   can be skinned, their levels and where they spawn in patch 1.12, reduced to
   coarse areas. No code or tables from it are included.
 
-Ore, herb and fishing pool spots (Data/NodeSpawns.lua)
+Ore vein and herb spots (Data/NodeSpawns.lua, zones) and Forever's own
+node types (Core/NodeData.lua, Core/Catalog.lua)
+  Built by tools/nodes/build_node_spawns.py from GatherLite's World of
+  Warcraft: Forever database (plugins/database/data/forever.lua, scripts/
+  nodes.lua and its locales), https://github.com/Wuild/GatherLite. The spots
+  in it were gathered from Wowhead's World of Warcraft: Forever pages
+  (https://www.wowhead.com). Taken: where each ore vein and herb spawns, per
+  zone map, rounded and with duplicates merged; the object IDs, required
+  levels and English and Spanish names of Forever's new nodes. No code from
+  GatherLite is included.
+
+  GatherLite is under the MIT licence:
+
+  Copyright (c) 2019 Wuild
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Fishing pool spots (Data/NodeSpawns.lua, instances and pools)
   Summarised by tools/nodes/build_node_spawns.py from the same VMaNGOS world
-  database: where ore veins, herbs and fishing pools can spawn in patch 1.12,
-  as positions only, and for each fishing pool the item ID of its main catch.
-  No code or tables from it are included.
+  database: where fishing pools can spawn in patch 1.12, as positions only,
+  and for each pool the item ID of its main catch. No code or tables from it
+  are included.
 
 Node names
   The Spanish node names in Core/NodeData.lua are the game's own texts

@@ -1,11 +1,14 @@
 -- NodeDB.lua
--- The spots where ore veins and herbs can spawn, from a 1.12 world database
--- (Data/NodeSpawns.lua, built by tools/nodes/build_node_spawns.py), for the
--- maps: optional (map.database, off by default), drawn fainter than the
--- points you gathered, and left out where you have logged that node already.
--- Forever's new zones aren't in it: there the maps show what you gather.
--- The spots are kept in world yards, as HereBeDragons counts them, and put
--- on a zone's map the way SkinZones does (its rectangle of the world).
+-- The spots where ore veins and herbs spawn in Forever (GatherLite's Forever
+-- database, from Wowhead) and where fishing pools spawn (a 1.12 world
+-- database), from Data/NodeSpawns.lua (built by
+-- tools/nodes/build_node_spawns.py), for the maps and the arrow: optional
+-- (map.database, off by default), drawn fainter than the points you
+-- gathered, and left out where you have logged that node already.
+-- Veins and herbs are kept per zone map (its new zones too), as the map's
+-- 0..1 in 1/scale. Pools are kept in world yards, as HereBeDragons counts
+-- them, and put on a zone's map the way SkinZones does (its rectangle of
+-- the world, less the bits of the zones round it).
 local _, ns = ...
 
 local DB = {}
@@ -14,28 +17,22 @@ ns.NodeDB = DB
 -- spots this close to a logged point of the same kind are that point
 local SAME_YARDS = 30
 
--- Zones where Forever moved the veins and herbs: the gathers logged there
--- (checked 2026-12-05) mostly have no 1.12 spot of their node anywhere near,
--- so the database's veins and herbs aren't shown there, on the maps or for
--- the arrow; what you gather there still is. Its fishing pools stay.
--- Mulgore, Feralas, Felwood, Silithus, Eastern Plaguelands.
-DB.CHANGED = { [1412] = true, [1444] = true, [1448] = true, [1451] = true, [1423] = true }
-
-local function Hidden(node, zoneID)
-    return zoneID ~= nil and DB.CHANGED[zoneID] == true and (node.k == "ore" or node.k == "herb")
-end
-
 function DB.Enabled()
     return ns.db ~= nil and ns.db.map.database == true and ns.NodeSpawns ~= nil
 end
 
 -- the node's name in the client's language: a herb is called as the herb it
 -- gives; a vein keeps its English name where the client speaks English, else
--- takes the ore's
+-- takes the ore's. Forever's own nodes (no item known) have the catalog's
+-- Spanish name in Spanish, else the English one.
 local function LocalName(kind, level, name)
     if kind == "fish" then return name end -- a pool keeps its English name
     local loc = GetLocale and GetLocale() or "enUS"
     if loc == "enUS" or loc == "enGB" then return name end
+    local t = ns.Catalog and ns.Catalog.Known(nil, name, kind)
+    if t and not t.item then
+        return (loc == "esES" or loc == "esMX") and t.es or name
+    end
     local item = ns.NodeData.ItemFor(kind, level, name)
     local get = C_Item and C_Item.GetItemNameByID or GetItemInfo
     local ok, local_ = pcall(get, item)
@@ -97,15 +94,166 @@ local function OwnerTest(mapID)
     end, zoneID
 end
 
-local cache, order = {}, {}
-local gathered = {} -- mapID -> { [key] = node }: the spots you logged, left out of cache
-local KEEP = 6
+-- What a map needs, in two steps kept apart so the maps open fast:
+--   base[mapID]: the database's spots on that map, { key, node, x, y } -- the
+--     costly part (the map's spots read, the continent's pools placed and
+--     the continent asked which zone each one is in); kept until the
+--     settings change.
+--   split[mapID]: those spots less the ones you have logged (they are yours),
+--     redone only for the map whose log changed.
+local parsed = {}        -- instance -> { [node index] = { wx, wy, wx, wy... } }
+local base, split, order = {}, {}, {}
+local KEEP = 12
+
+local function Parsed(instance)
+    local p = parsed[instance]
+    if p then return p end
+    p = {}
+    for i, s in pairs(ns.NodeSpawns.instances[instance] or {}) do
+        local list, n = {}, 0
+        for num in s:gmatch("-?%d+") do
+            n = n + 1
+            list[n] = tonumber(num)
+        end
+        p[i] = list
+    end
+    parsed[instance] = p
+    return p
+end
 
 function DB.Reset()
-    wipe(cache)
-    wipe(gathered)
+    wipe(base)
+    wipe(split)
     wipe(order)
     types = nil
+end
+
+local function Remember(mapID)
+    order[#order + 1] = mapID
+    if #order > KEEP then
+        local old = table.remove(order, 1)
+        base[old], split[old] = nil, nil
+    end
+end
+
+-- this map's spots before your log: a list, or false (none: a continent,
+-- the world, no part of the two continents)
+local function Base(mapID)
+    if base[mapID] ~= nil then return base[mapID] end
+    local list = false
+    local SZ = ns.SkinZones
+    local G = ns.Gather
+    local all = Types()
+    local left, top, width, height, instance = SZ.Frame(mapID)
+    if left and not SZ.IsOverview(mapID) and ns.NodeSpawns.instances[instance] then
+        list = {}
+        local owner, zoneID = OwnerTest(mapID)
+        for i, nums in pairs(Parsed(instance)) do
+            local node = all[i]
+            node.n = node.n or LocalName(node.k, node.r, node.en)
+            for j = 1, #nums - 1, 2 do
+                local wx, wy = nums[j], nums[j + 1]
+                local x, y = (left - wx) / width, (top - wy) / height
+                if x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+                    local at = owner and owner(wx, wy)
+                    if at == nil or at == zoneID then
+                        list[#list + 1] = { G.Key(x, y), node, x, y }
+                    end
+                end
+            end
+        end
+    end
+    -- veins and herbs, kept by zone map (Forever's new zones too)
+    local zone = ns.NodeSpawns.zones and ns.NodeSpawns.zones[mapID]
+    if zone then
+        list = list or {}
+        local used = {}
+        for _, spot in ipairs(list) do used[spot[1]] = true end
+        local scale = ns.NodeSpawns.scale or 1000
+        for i, s in pairs(zone) do
+            local node = all[i]
+            if node then
+                node.n = node.n or LocalName(node.k, node.r, node.en)
+                local x
+                for num in s:gmatch("%d+") do
+                    if not x then
+                        x = tonumber(num) / scale
+                    else
+                        local y = tonumber(num) / scale
+                        -- two kinds listed at one spot (copper and tin
+                        -- where one vein grows): each its own key
+                        local key = G.Key(x, y)
+                        while used[key] do key = key + 1 end
+                        used[key] = true
+                        list[#list + 1] = { key, node, x, y }
+                        x = nil
+                    end
+                end
+            end
+        end
+    end
+    base[mapID] = list
+    Remember(mapID)
+    return list
+end
+
+-- the spots of `list` you have logged (same kind, within SAME_YARDS) and the
+-- others, with your points in a grid so each spot looks at a few of them
+local function Split(mapID, list)
+    local G = ns.Gather
+    local zone, mine = {}, {}
+    local logged = G.Zone(mapID)
+    local w, h = 0, 0
+    if logged and next(logged) then
+        local hbd = LibStub and LibStub("HereBeDragons-2.0", true)
+        if hbd and hbd.GetZoneSize then
+            local ok, zw, zh = pcall(hbd.GetZoneSize, hbd, mapID)
+            if ok and type(zw) == "number" and zw > 0 then w, h = zw, zh end
+        end
+        if w == 0 then
+            local _, _, fw, fh = ns.SkinZones.Frame(mapID)
+            w, h = fw or 0, fh or 0
+        end
+    end
+    local grid
+    if w > 0 and h > 0 then
+        grid = {}
+        for key, n in pairs(logged) do
+            local lx, ly = G.Decode(key)
+            local cell = math.floor(lx * w / SAME_YARDS) * 4096 + math.floor(ly * h / SAME_YARDS)
+            local g = grid[n.k or "?"]
+            if not g then g = {} grid[n.k or "?"] = g end
+            local c = g[cell]
+            if not c then c = {} g[cell] = c end
+            c[#c + 1] = lx * w
+            c[#c + 1] = ly * h
+        end
+    end
+    local r2 = SAME_YARDS * SAME_YARDS
+    for _, spot in ipairs(list) do
+        local key, node, x, y = spot[1], spot[2], spot[3], spot[4]
+        local isMine = false
+        local g = grid and grid[node.k]
+        if g then
+            local px, py = x * w, y * h
+            local cx, cy = math.floor(px / SAME_YARDS), math.floor(py / SAME_YARDS)
+            for dx = -1, 1 do
+                for dy = -1, 1 do
+                    local c = g[(cx + dx) * 4096 + cy + dy]
+                    if c then
+                        for j = 1, #c - 1, 2 do
+                            local ex, ey = c[j] - px, c[j + 1] - py
+                            if ex * ex + ey * ey <= r2 then isMine = true break end
+                        end
+                    end
+                    if isMine then break end
+                end
+                if isMine then break end
+            end
+        end
+        if isMine then mine[key] = node else zone[key] = node end
+    end
+    return { zone = zone, mine = mine }
 end
 
 -- this map's spots: { [key] = node } as the log keeps them (Gather.Key), or
@@ -114,63 +262,14 @@ end
 function DB.Zone(mapID, force)
     local on = force and ns.db ~= nil and ns.NodeSpawns ~= nil or DB.Enabled()
     if not (on and mapID) then return nil end
-    if cache[mapID] ~= nil then return cache[mapID] or nil end
-    local zone = false
-    local SZ = ns.SkinZones
-    local left, top, width, height, instance = SZ.Frame(mapID)
-    local lists = left and not SZ.IsOverview(mapID) and ns.NodeSpawns.instances[instance]
-    if lists then
-        zone = {}
-        local G = ns.Gather
-        local logged = G.Zone(mapID)
-        local owner, zoneID = OwnerTest(mapID)
-        zoneID = zoneID or mapID
-        local all = Types()
-        gathered[mapID] = {}
-        for i, s in pairs(lists) do
-            local node = all[i]
-            node.n = node.n or LocalName(node.k, node.r, node.en)
-            local wx
-            for num in (Hidden(node, zoneID) and "" or s):gmatch("-?%d+") do
-                if not wx then
-                    wx = tonumber(num)
-                else
-                    local wy = tonumber(num)
-                    local x, y = (left - wx) / width, (top - wy) / height
-                    local here = x >= 0 and x <= 1 and y >= 0 and y <= 1
-                    if here and owner then
-                        local at = owner(wx, wy)
-                        here = at == nil or at == zoneID
-                    end
-                    wx = nil
-                    if here then
-                        local mine = false
-                        if logged then
-                            for key, n in pairs(logged) do
-                                if n.k == node.k then
-                                    local lx, ly = G.Decode(key)
-                                    local dx, dy = (x - lx) * width, (y - ly) * height
-                                    if dx * dx + dy * dy <= SAME_YARDS * SAME_YARDS then mine = true break end
-                                end
-                            end
-                        end
-                        if mine then
-                            gathered[mapID][G.Key(x, y)] = node
-                        else
-                            zone[G.Key(x, y)] = node
-                        end
-                    end
-                end
-            end
-        end
+    local list = Base(mapID)
+    if not list then return nil end
+    local sp = split[mapID]
+    if not sp then
+        sp = Split(mapID, list)
+        split[mapID] = sp
     end
-    cache[mapID] = zone
-    order[#order + 1] = mapID
-    if #order > KEEP then
-        local old = table.remove(order, 1)
-        cache[old], gathered[old] = nil, nil
-    end
-    return zone or nil
+    return sp.zone
 end
 
 -- the database's spots on a map: fn(key, node). With your own points
@@ -181,11 +280,57 @@ function DB.Each(mapID, fn, force)
     if not zone then return end
     for key, node in pairs(zone) do fn(key, node) end
     if not force and ns.db.map.mine == false then
-        for key, node in pairs(gathered[mapID] or {}) do fn(key, node) end
+        for key, node in pairs(split[mapID] and split[mapID].mine or {}) do fn(key, node) end
     end
 end
 
-ns.On("NodesChanged", function() DB.Reset() end)
+-- What the maps draw: spots of one kind in the same cell (CELL of the map,
+-- some 10-20 yd) as one point, as their pins would cover each other (the
+-- database lists copper, tin and silver where one vein grows). Built once
+-- per map, with the split; the arrow still gets every spot (DB.Each).
+-- A list of { key, node, x, y, nodes = { node... } }, or nil.
+local CELL = 0.005
+DB.CELL = CELL
+local KIND_ID = { ore = 1, herb = 2, fish = 3 }
+
+function DB.Clusters(mapID)
+    local zone = DB.Zone(mapID)
+    if not zone then return nil end
+    local sp = split[mapID]
+    local withMine = ns.db.map.mine == false
+    sp.clusters = sp.clusters or {}
+    local list = sp.clusters[withMine]
+    if list then return list end
+    list = {}
+    local cells = {}
+    local G = ns.Gather
+    local function Put(key, node)
+        local x, y = G.Decode(key)
+        local id = (KIND_ID[node.k] or 4) * 16777216 + math.floor(x / CELL) * 4096 + math.floor(y / CELL)
+        local c = cells[id]
+        if not c then
+            c = { key = key, node = node, x = x, y = y, nodes = { node } }
+            cells[id] = c
+            list[#list + 1] = c
+        else
+            local known = false
+            for _, n in ipairs(c.nodes) do if n == node then known = true break end end
+            if not known then c.nodes[#c.nodes + 1] = node end
+        end
+    end
+    for key, node in pairs(zone) do Put(key, node) end
+    if withMine then
+        for key, node in pairs(sp.mine) do Put(key, node) end
+    end
+    sp.clusters[withMine] = list
+    return list
+end
+
+-- your log changed: only that map's split is redone (all of them when the
+-- change has no map)
+ns.On("NodesChanged", function(mapID)
+    if mapID then split[mapID] = nil else wipe(split) end
+end)
 ns.On("Changed", function(key)
     if key == "*" or key == "map.database" or key == "language" then DB.Reset() end
 end)

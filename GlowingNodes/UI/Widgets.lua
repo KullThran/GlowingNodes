@@ -94,14 +94,92 @@ end
 -- Basics
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- The notebook's paper. The widgets are drawn for leather: cream text, gold
+-- headings, a dark shadow. A frame marked .paper (a page of the options
+-- book) turns the text drawn straight on it into brown ink and red-brown
+-- headings, with no shadow; text in a dark well on that paper (a frame given
+-- a W.NineSlice: buttons, selectors, search boxes, the map's panels) stays
+-- light. Decided at every colour change, so code that sets the leather
+-- colours later still writes ink on paper.
+---------------------------------------------------------------------------
+
+-- the notebook's two columns, one a page, past the gutter (x 342 of 684)
+W.COL = { LEFT_W = 320, RIGHT_X = 352, RIGHT_W = 326, W = 684, H = 456 }
+
+-- dark enough to read on the tan page (thin strokes never reach their full
+-- colour once smoothed): about 8:1 for the ink, 5:1 for the soft ink
+W.PAPER_INK = { 0.13, 0.075, 0.03 }
+W.PAPER_SOFT = { 0.27, 0.17, 0.085 }
+W.RUBRIC = { 0.44, 0.08, 0.03 }
+
+-- colour codes for words inside a line of ink on the paper
+W.CODE = {
+    good = "|cff1f5410",  -- green ink: on, working
+    bad = "|cff8a180b",   -- red ink: off, a problem
+    warn = "|cff6b3e00",  -- amber ink: mind this
+    soft = "|cff45301c",  -- faded ink: an aside
+    name = "|cff6e1408",  -- red-brown: a name picked out
+}
+
+-- true when `region` sits on the paper, not in a dark well on it
+function W.OnPaper(region)
+    local p = region.GetParent and region:GetParent()
+    for _ = 1, 30 do
+        if not p then return false end
+        if rawget(p, "dark") then return false end
+        if rawget(p, "paper") then return true end
+        p = p.GetParent and p:GetParent()
+    end
+    return false
+end
+
+-- a leather colour as ink on paper
+function W.PaperColor(r, g, b)
+    local hi, lo = math.max(r, g, b), math.min(r, g, b)
+    local lum = 0.299 * r + 0.587 * g + 0.114 * b
+    -- gold and the warm highlight: the red-brown of a heading
+    if r > 0.9 and g > 0.7 and b < 0.72 and hi - lo > 0.2 then return unpack(W.RUBRIC) end
+    if hi - lo < 0.3 and lum > 0.5 then
+        if lum >= 0.85 then return unpack(W.PAPER_INK) end
+        return unpack(W.PAPER_SOFT)
+    end
+    if lum > 0.3 then return r * 0.42, g * 0.42, b * 0.42 end -- a colour: darker, the same hue
+    return r, g, b
+end
+
+local function PaperSetTextColor(self, r, g, b, a)
+    if type(r) == "number" and type(g) == "number" and type(b) == "number" and W.OnPaper(self) then
+        r, g, b = W.PaperColor(r, g, b)
+    end
+    return self.LeatherSetTextColor(self, r, g, b, a)
+end
+
+-- Ink on paper: no shadow (any edge round dark letters on a light page
+-- only blurs them). Light words on leather and in dark wells: a black one.
+local function PaperSetShadowColor(self, r, g, b, a)
+    return self.LeatherSetShadowColor(self, r, g, b, a)
+end
+
+local function PaperSetShadowOffset(self, x, y)
+    if W.OnPaper(self) then x, y = 0, 0 end
+    return self.LeatherSetShadowOffset(self, x, y)
+end
+
 -- ink on paper: no drop shadow
 function W.Text(parent, size, color, font, flags, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+    fs.LeatherSetTextColor, fs.SetTextColor = fs.SetTextColor, PaperSetTextColor
+    fs.LeatherSetShadowOffset, fs.SetShadowOffset = fs.SetShadowOffset, PaperSetShadowOffset
+    fs.LeatherSetShadowColor, fs.SetShadowColor = fs.SetShadowColor, PaperSetShadowColor
     fs:SetFont(font or W.FONT, size or 12, flags or "")
     local c = color or W.INK
     fs:SetTextColor(c[1], c[2], c[3])
     fs:SetJustifyH("LEFT")
-    fs:SetShadowOffset(0, 0)
+    -- light words on leather need a dark edge to stand off it; ink on the
+    -- paper none (PaperSetShadowOffset)
+    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowOffset(1, -1)
     return fs
 end
 
@@ -117,6 +195,279 @@ function W.Tex(parent, file, layer, sub)
     local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
     t:SetTexture(file:find("\\", 1, true) and file or (ART .. file))
     return t
+end
+
+-- Forever's own art, by atlas name (no file shipped). Forever's client
+-- keeps its own names: no "-2x" atlas exists there, and most "-c60" ones are
+-- known only without the suffix (a few only with it). ResolveAtlas tries the
+-- name as given, then those spellings, and gives the one the client knows,
+-- or nil. Asked once per name.
+local atlasNames = {}
+
+local function knows(name)
+    local get = C_Texture and C_Texture.GetAtlasInfo
+    if not get then return nil end
+    local ok, info = pcall(get, name)
+    if ok and info then return info end
+end
+
+function W.ResolveAtlas(name)
+    if not name then return nil end
+    local known = atlasNames[name]
+    if known ~= nil then return known or nil end
+    local base = name:gsub("%-2x$", "")
+    local bare = base:gsub("%-c60$", "")
+    local tries = { name, base, bare, bare .. "-c60" }
+    known = false
+    for _, try in ipairs(tries) do
+        if knows(try) then known = try break end
+    end
+    atlasNames[name] = known
+    return known or nil
+end
+
+-- asks the client again (the tests swap its atlases)
+function W.ForgetAtlases() atlasNames = {} end
+
+-- the client's name for `name` (truthy) where it has the art, else false
+function W.HasAtlas(name)
+    return W.ResolveAtlas(name) or false
+end
+
+-- the atlas's info, under whichever name the client knows it
+function W.AtlasInfo(name)
+    local real = W.ResolveAtlas(name)
+    return real and knows(real), real
+end
+
+-- SetAtlas by our name; false (the texture untouched) where the client
+-- lacks the art
+function W.SetAtlas(tex, name)
+    local real = W.ResolveAtlas(name)
+    if not real then return false end
+    tex:SetAtlas(real)
+    tex.atlas = real
+    return true
+end
+
+-- a texture from the client's atlas `name`, or from our file `fallback`
+-- (nil: none) where the client lacks it; .atlas says which it got
+function W.Atlas(parent, name, layer, sub, fallback)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+    if not W.SetAtlas(t, name) and fallback then
+        t:SetTexture(ART .. fallback)
+    end
+    return t
+end
+
+-- An atlas drawn as a nine-slice round `parent` (corners `edge` px of the
+-- atlas, shown `size` px), out from it by `out`: the atlas's file and its
+-- texture coordinates cut in nine, so no newer slicing call is needed.
+-- Returns the nine textures, or nil where the client lacks the atlas.
+function W.AtlasNineSlice(parent, name, edge, size, out, layer, sub)
+    local info = W.AtlasInfo(name)
+    if not info then return nil end
+    local l, r = info.leftTexCoord or 0, info.rightTexCoord or 1
+    local t, b = info.topTexCoord or 0, info.bottomTexCoord or 1
+    local w, h = info.width or 64, info.height or 64
+    local du, dv = (r - l) * edge / w, (b - t) * edge / h
+    local us = { l, l + du, r - du, r }
+    local vs = { t, t + dv, b - dv, b }
+    local pieces = {}
+    out = out or 0
+    for row = 1, 3 do
+        for col = 1, 3 do
+            local tex = parent:CreateTexture(nil, layer or "BORDER", nil, sub or 0)
+            if info.file then tex:SetTexture(info.file) end
+            tex:SetTexCoord(us[col], us[col + 1], vs[row], vs[row + 1])
+            pieces[#pieces + 1] = tex
+        end
+    end
+    local function P(i) return pieces[i] end
+    -- corners
+    P(1):SetSize(size, size) P(1):SetPoint("TOPLEFT", -out, out)
+    P(3):SetSize(size, size) P(3):SetPoint("TOPRIGHT", out, out)
+    P(7):SetSize(size, size) P(7):SetPoint("BOTTOMLEFT", -out, -out)
+    P(9):SetSize(size, size) P(9):SetPoint("BOTTOMRIGHT", out, -out)
+    -- edges and middle between them
+    P(2):SetPoint("TOPLEFT", P(1), "TOPRIGHT") P(2):SetPoint("BOTTOMRIGHT", P(3), "BOTTOMLEFT")
+    P(8):SetPoint("TOPLEFT", P(7), "TOPRIGHT") P(8):SetPoint("BOTTOMRIGHT", P(9), "BOTTOMLEFT")
+    P(4):SetPoint("TOPLEFT", P(1), "BOTTOMLEFT") P(4):SetPoint("BOTTOMRIGHT", P(7), "TOPRIGHT")
+    P(6):SetPoint("TOPLEFT", P(3), "BOTTOMLEFT") P(6):SetPoint("BOTTOMRIGHT", P(9), "TOPRIGHT")
+    P(5):SetPoint("TOPLEFT", P(1), "BOTTOMRIGHT") P(5):SetPoint("BOTTOMRIGHT", P(9), "TOPLEFT")
+    return pieces
+end
+
+-- Part of an atlas on `tex`: l, r, t, b as fractions of the atlas (0 to 1).
+-- False when the game has no such atlas.
+function W.AtlasPart(tex, name, l, r, t, b)
+    local info = W.AtlasInfo(name)
+    if not (info and info.file) then return false end
+    local L0, R0 = info.leftTexCoord or 0, info.rightTexCoord or 1
+    local T0, B0 = info.topTexCoord or 0, info.bottomTexCoord or 1
+    tex:SetTexture(info.file)
+    tex:SetTexCoord(L0 + (R0 - L0) * l, L0 + (R0 - L0) * r, T0 + (B0 - T0) * t, T0 + (B0 - T0) * b)
+    return true
+end
+
+-- A strip of an atlas laid again and again, `step` long and `thick` across,
+-- from (x0, y0) along `length` (down when `vertical`), from the parent's
+-- TOPLEFT; the last copy cut to fit. Forever's frame edges are drawn to tile
+-- (a stud every copy): stretched, one stud would run the whole side.
+function W.AtlasTiles(parent, name, x0, y0, length, step, thick, vertical, layer, sub)
+    if not W.HasAtlas(name) then return nil end
+    local tiles = {}
+    local at = 0
+    while at < length - 0.5 do
+        local n = math.min(step, length - at)
+        local t = parent:CreateTexture(nil, layer or "BORDER", nil, sub or 0)
+        local f = n / step
+        if vertical then
+            W.AtlasPart(t, name, 0, 1, 0, f)
+            t:SetSize(thick, n)
+            t:SetPoint("TOPLEFT", x0, -(y0 + at))
+        else
+            W.AtlasPart(t, name, 0, f, 0, 1)
+            t:SetSize(n, thick)
+            t:SetPoint("TOPLEFT", x0 + at, -y0)
+        end
+        tiles[#tiles + 1] = t
+        at = at + n
+    end
+    return tiles
+end
+
+-- A chapter's pages as tabs, on a dark bar (Forever's category header):
+-- each its icon in colour in Forever's bronze ring and its word, a thin line
+-- between them; the open one in gold with a gold line under it, the others
+-- light and a little dimmer. labels: { { id, text, icon, own } } (own: our
+-- art, not an icon to crop); get() the open id, set(id) on a click.
+-- opts: fromRight (laid from the row's right end), size (the words'),
+-- max (wider than that, only the open tab keeps its word: the others show
+-- their icon, their word in a tooltip).
+local TAB_TEXT, TAB_TEXT_HOVER = { 0.84, 0.77, 0.65 }, { 1, 0.95, 0.85 }
+function W.InternalTabs(parent, labels, get, set, opts)
+    opts = opts or {}
+    local H = opts.height or 26
+    local RING, ICON, GAP, PADX = 24, 17, 12, 6
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetHeight(H)
+    row.dark = true -- light words on the bar, also on the paper
+    W.DarkBar(row)
+    local buttons = {}
+    for i, item in ipairs(labels) do
+        local b = CreateFrame("Button", nil, row)
+        b.id = item[1]
+        b:SetHeight(H)
+        local icon, ring
+        if item[3] then
+            icon = b:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(ICON, ICON)
+            icon:SetPoint("LEFT", (RING - ICON) / 2, 0)
+            icon:SetTexture(item[3])
+            if not item[4] then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+            W.Round(icon)
+            ring = W.Atlas(b, "profession-ring-frame-c60", "OVERLAY", 0, "f_navring")
+            ring:SetSize(RING, RING)
+            ring:SetPoint("CENTER", icon, "CENTER")
+        end
+        local text = W.Text(b, (opts.size or 13) - 1, TAB_TEXT, W.FONT)
+        text:SetPoint("LEFT", icon and (RING + 3) or 4, 0)
+        text:SetText(item[2])
+        if text.SetWordWrap then text:SetWordWrap(false) end
+        local tw = text:GetStringWidth()
+        tw = type(tw) == "number" and tw > 0 and tw or 7 * #tostring(item[2])
+        -- the open tab's gold line, under its icon and word
+        local line = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        line:SetHeight(2)
+        line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, 2)
+        line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+        line:SetColorTexture(0.94, 0.75, 0.31, 0.95)
+        -- the thin line before it, from the second on
+        if i > 1 then
+            local sep = row:CreateTexture(nil, "ARTWORK", nil, 1)
+            sep:SetSize(1, H - 10)
+            sep:SetPoint("CENTER", b, "LEFT", -GAP / 2, 0)
+            sep:SetColorTexture(0.47, 0.35, 0.2, 0.9)
+            b.sep = sep
+        end
+        b.icon, b.ring, b.text, b.line = icon, ring, text, line
+        b.full = (icon and RING + 3 or 4) + math.ceil(tw) + 4
+        b.short = icon and RING or b.full
+        local hover = false
+        function b.Paint()
+            local on = get() == b.id
+            b.selected = on
+            line:SetShown(on and not b.collapsed)
+            local c = on and W.GOLD or (hover and TAB_TEXT_HOVER or TAB_TEXT)
+            text:SetTextColor(c[1], c[2], c[3])
+            if icon then
+                local v = (on or hover) and 1 or 0.8
+                icon:SetDesaturated(false)
+                icon:SetVertexColor(v, v, v)
+                ring:SetDesaturated(false)
+                ring:SetVertexColor(v, v, v)
+            end
+        end
+        b:SetScript("OnEnter", function(self)
+            hover = true
+            b.Paint()
+            if b.collapsed then
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine(item[2], 1, 0.86, 0.6)
+                GameTooltip:Show()
+            end
+        end)
+        b:SetScript("OnLeave", function()
+            hover = false
+            b.Paint()
+            GameTooltip:Hide()
+        end)
+        b:SetScript("OnClick", function()
+            if get() ~= b.id then
+                PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB or 841)
+                set(b.id)
+            end
+        end)
+        buttons[i] = b
+    end
+
+    -- the tabs side by side on the bar, the first leftmost either way
+    function row.Layout()
+        local total = 2 * PADX
+        for i, b in ipairs(buttons) do total = total + b.full + (i > 1 and GAP or 0) end
+        local collapse = opts.max and total > opts.max
+        local width = 2 * PADX
+        for i, b in ipairs(buttons) do
+            b.collapsed = collapse and not b.selected and b.icon ~= nil
+            b.text:SetShown(not b.collapsed)
+            b:SetWidth(b.collapsed and b.short or b.full)
+            width = width + b:GetWidth() + (i > 1 and GAP or 0)
+        end
+        local x = PADX
+        if opts.fromRight then
+            for i = #buttons, 1, -1 do
+                buttons[i]:ClearAllPoints()
+                buttons[i]:SetPoint("RIGHT", row, "RIGHT", -x, 0)
+                x = x + buttons[i]:GetWidth() + GAP
+            end
+        else
+            for _, b in ipairs(buttons) do
+                b:ClearAllPoints()
+                b:SetPoint("LEFT", row, "LEFT", x, 0)
+                x = x + b:GetWidth() + GAP
+            end
+        end
+        row:SetWidth(width)
+    end
+    row.buttons = buttons
+    function row.Paint()
+        for _, b in ipairs(buttons) do b.Paint() end
+        row.Layout()
+        for _, b in ipairs(buttons) do b.Paint() end -- the line follows the layout
+    end
+    row.Paint()
+    return row
 end
 
 -- Square icons made round, to sit in a bronze ring with no corner showing
@@ -171,6 +522,9 @@ W.Click = Click
 
 -- Nine-slice from a square texture
 function W.NineSlice(frame, file, texSize, corner, edge, layer, sub)
+    -- every square texture we slice is a dark leather or iron well: text in
+    -- it stays light on the notebook's paper (W.OnPaper)
+    frame.dark = true
     local parts = {}
     local c = corner / texSize
     edge = edge or corner
@@ -237,7 +591,7 @@ function W.Section(parent, title, w, h)
     t:SetShadowOffset(1, -1)
     local rule = W.Tex(s, "f_rule", "ARTWORK")
     rule:SetPoint("TOPLEFT", t, "BOTTOMLEFT", -4, 1)
-    rule:SetSize(math.min(w, 250), 16)
+    rule:SetSize(math.min(w, 330), 16)
     s.title = t
     s.y = -30
     function s:Add(widget, height, x)
@@ -328,14 +682,14 @@ end
 
 function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetHeight(42)
+    f:SetHeight(44)
     local text = W.Text(f, 12)
     text:SetPoint("TOPLEFT", 0, 0)
     text:SetText(label)
     text:SetShadowColor(0, 0, 0, 0.9)
     text:SetShadowOffset(1, -1)
     local value = W.Text(f, 14, W.GOLD, W.TITLE_FONT)
-    value:SetPoint("TOPRIGHT", -2, 2)
+    value:SetPoint("TOPRIGHT", -2, 0)
     value:SetJustifyH("RIGHT")
     value:SetShadowColor(0, 0, 0, 1)
     value:SetShadowOffset(1, -1)
@@ -343,8 +697,9 @@ function W.Slider(parent, label, minV, maxV, step, get, set, fmt, tip)
     local s = CreateFrame("Slider", nil, f)
     s:SetOrientation("HORIZONTAL")
     s:SetHeight(22)
-    s:SetPoint("TOPLEFT", 0, -16)
-    s:SetPoint("TOPRIGHT", 0, -16)
+    -- a clear gap under the label: the knob stands above the groove
+    s:SetPoint("TOPLEFT", 0, -19)
+    s:SetPoint("TOPRIGHT", 0, -19)
     s:SetMinMaxValues(minV, maxV)
     s:SetValueStep(step)
     if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
@@ -456,15 +811,37 @@ end
 -- Button: an iron plate in a bronze rim; lit in the page's colour on hover
 ---------------------------------------------------------------------------
 
+-- Forever's dark button (common-button-tertiary, 46 by 34): its rounded ends
+-- kept, its middle stretched, on `b`; false where the client lacks it
+local TERTIARY, TERTIARY_E = "common-button-tertiary-normal-c60", 10 / 46
+function W.ForeverButtonArt(b, layer)
+    local l = b:CreateTexture(nil, layer or "BACKGROUND", nil, 0)
+    if not W.AtlasPart(l, TERTIARY, 0, TERTIARY_E, 0, 1) then
+        l:Hide()
+        return false
+    end
+    local m = b:CreateTexture(nil, layer or "BACKGROUND", nil, 0)
+    local r = b:CreateTexture(nil, layer or "BACKGROUND", nil, 0)
+    W.AtlasPart(m, TERTIARY, TERTIARY_E, 1 - TERTIARY_E, 0, 1)
+    W.AtlasPart(r, TERTIARY, 1 - TERTIARY_E, 1, 0, 1)
+    l:SetPoint("TOPLEFT") l:SetPoint("BOTTOMLEFT") l:SetWidth(8)
+    r:SetPoint("TOPRIGHT") r:SetPoint("BOTTOMRIGHT") r:SetWidth(8)
+    m:SetPoint("TOPLEFT", l, "TOPRIGHT") m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+    b.dark = true -- its words stay light on the paper
+    b.pieces = { l, m, r }
+    return true
+end
+
 function W.Button(parent, label, width, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(width or 120, 26)
-    W.NineSlice(b, "f_button", 128, 24, 10, "BACKGROUND", 0)
+    local forever = W.ForeverButtonArt(b)
+    if not forever then W.NineSlice(b, "f_button", 128, 24, 10, "BACKGROUND", 0) end
     local glow = W.Tex(b, "f_tab_glow", "ARTWORK")
-    glow:SetPoint("TOPLEFT", 2, -2)
-    glow:SetPoint("BOTTOMRIGHT", -2, 2)
+    glow:SetPoint("TOPLEFT", 3, -3)
+    glow:SetPoint("BOTTOMRIGHT", -3, 3)
     glow:SetAlpha(0)
-    local text = W.Text(b, 12, W.INK)
+    local text = W.Text(b, 12, forever and W.GOLD or W.INK)
     text:SetPoint("CENTER", 0, 0)
     text:SetJustifyH("CENTER")
     text:SetText(label)
@@ -739,7 +1116,7 @@ function W.ColorRow(parent, label, tip, get, set)
     text:SetShadowOffset(1, -1)
 
     local loop = W.Tex(f, "f_ring", "OVERLAY")
-    loop:SetSize(28, 28)
+    loop:SetSize(25, 25)
 
     local function dab(size, x, color, onClick)
         local b = CreateFrame("Button", nil, f)
@@ -762,7 +1139,8 @@ function W.ColorRow(parent, label, tip, get, set)
     W.Tooltip(main, label, tip)
     local presets = {}
     for i, c in ipairs(W.PRESETS) do
-        presets[i] = dab(20, 92 + (i - 1) * 21, c, function() set(c[1], c[2], c[3]) end)
+        -- close set, to fit a column of the notebook
+        presets[i] = dab(17, 88 + (i - 1) * 19, c, function() set(c[1], c[2], c[3]) end)
         presets[i].color = c
     end
 
@@ -802,7 +1180,7 @@ function W.Stamps(parent, items, get, set)
         local b = CreateFrame("Button", nil, f)
         b:SetHeight(24)
         b.value = item[1]
-        W.NineSlice(b, "f_button", 128, 24, 8, "BACKGROUND", 0)
+        if not W.ForeverButtonArt(b) then W.NineSlice(b, "f_button", 128, 24, 8, "BACKGROUND", 0) end
         b.glow = W.Tex(b, "f_tab_glow", "ARTWORK")
         b.glow:SetPoint("TOPLEFT", 2, -2)
         b.glow:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -850,6 +1228,436 @@ function W.Plate(parent, w, h)
         t:SetTexCoord(c[2], c[3], c[4], c[5])
     end
     return p
+end
+
+---------------------------------------------------------------------------
+-- Forever's frames, shared by the notebook and the weapon and pole window:
+-- the bronze background in the studded diamond-metal frame, the bar across
+-- the top, the red close button, dark panels in a bronze rim and the red
+-- buttons. Each falls back to our own leather where the client lacks the art.
+---------------------------------------------------------------------------
+
+local FRAME = "ui-frame-diamondmetal-"
+-- a piece of the studded frame by the name the client has ("_" and "!" lead
+-- the names of the pieces drawn to tile)
+function W.FramePiece(part)
+    local lead = ""
+    if part:find("^edge[tb]") or part == "header-tile" then lead = "_" elseif part:find("^edge") then lead = "!" end
+    return W.ResolveAtlas(lead .. FRAME .. part .. "-c60")
+end
+
+-- the bronze body and the studded frame round `f`, `width` by `height`, its
+-- pieces `edge` square; true when it got Forever's frame
+function W.ForeverFrame(f, width, height, edge)
+    edge = edge or 40
+    local shadow = W.Tex(f, "fx_halo", "BACKGROUND", -8)
+    shadow:SetPoint("TOPLEFT", -60, 50)
+    shadow:SetPoint("BOTTOMRIGHT", 60, -70)
+    shadow:SetVertexColor(0, 0, 0, 0.7)
+    local body = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    body:SetPoint("TOPLEFT", 10, -10)
+    body:SetPoint("BOTTOMRIGHT", -10, 10)
+    if not W.SetAtlas(body, "heavybronze-frame-background-c60") then
+        body:SetColorTexture(0.11, 0.075, 0.05, 0.98)
+    end
+    f.body = body
+    local P = W.FramePiece
+    local corner = P("cornertopleft")
+    local top, bottom = P("edgetop"), P("edgebottom")
+    local left, right = P("edgeleft"), P("edgeright")
+    if not (corner and top and bottom and left and right) then
+        W.NineSlice(f, "f_plate", 128, 24, 10, "BORDER", 0)
+        return false
+    end
+    -- the studded sides, laid stud after stud, then the corners over them
+    W.AtlasTiles(f, top, edge, 0, width - 2 * edge, edge, edge, false)
+    W.AtlasTiles(f, bottom, edge, height - edge, width - 2 * edge, edge, edge, false)
+    W.AtlasTiles(f, left, 0, edge, height - 2 * edge, edge, edge, true)
+    W.AtlasTiles(f, right, width - edge, edge, height - 2 * edge, edge, edge, true)
+    for _, c in ipairs({ { "topleft", "TOPLEFT" }, { "topright", "TOPRIGHT" },
+        { "bottomleft", "BOTTOMLEFT" }, { "bottomright", "BOTTOMRIGHT" } }) do
+        local t = f:CreateTexture(nil, "BORDER", nil, 1)
+        W.SetAtlas(t, P("corner" .. c[1]) or corner)
+        t:SetSize(edge, edge)
+        t:SetPoint(c[2])
+    end
+    f.framed = true
+    return true
+end
+
+-- the bar across the top, from x0 to x1, y down, h high
+function W.ForeverHeaderBar(f, x0, x1, y, h)
+    local w = h * 64 / 78
+    local P = W.FramePiece
+    local cl, cr, tile = P("header-cornerleft"), P("header-cornerright"), P("header-tile")
+    if not (cl and cr and tile) then
+        local bar = CreateFrame("Frame", nil, f)
+        bar:SetPoint("TOPLEFT", x0, -y)
+        bar:SetSize(x1 - x0, h)
+        W.NineSlice(bar, "f_inset", 128, 24, 9, "BORDER", 0)
+        return bar
+    end
+    local l = f:CreateTexture(nil, "BORDER", nil, 2)
+    W.SetAtlas(l, cl)
+    l:SetSize(w, h)
+    l:SetPoint("TOPLEFT", x0, -y)
+    local r = f:CreateTexture(nil, "BORDER", nil, 2)
+    W.SetAtlas(r, cr)
+    r:SetSize(w, h)
+    r:SetPoint("TOPLEFT", x1 - w, -y)
+    W.AtlasTiles(f, tile, x0 + w, y, x1 - x0 - 2 * w, w, h, false, "BORDER", 2)
+end
+
+-- Forever's red round close button at the frame's top right; hides `f`
+function W.ForeverClose(f, x, y)
+    local close = CreateFrame("Button", nil, f)
+    close:SetSize(30, 30)
+    close:SetPoint("TOPRIGHT", x or -16, y or -21)
+    local t = W.Atlas(close, "128-redbutton-exit-c60", "ARTWORK", 0, "f_close")
+    t:SetAllPoints()
+    local dim = t.atlas and 1 or 0.88
+    t:SetVertexColor(dim, dim, dim)
+    close:SetScript("OnEnter", function() t:SetVertexColor(1, 1, 1) end)
+    close:SetScript("OnLeave", function() t:SetVertexColor(dim, dim, dim) end)
+    close:SetScript("OnClick", function() f:Hide() end)
+    if t.atlas then
+        local lit = close:CreateTexture(nil, "HIGHLIGHT")
+        lit:SetAllPoints()
+        W.SetAtlas(lit, "128-redbutton-exit-c60")
+        lit:SetBlendMode("ADD")
+        lit:SetAlpha(0.3)
+    end
+    W.Tooltip(close, CLOSE or "Close")
+    close.tex = t
+    return close
+end
+
+-- A dark panel in a bronze rim with Forever's corner brackets (as the found
+-- card), `w` by `h`; our plate where the client lacks the art. Its words
+-- stay light. bracket: the brackets' size (30) and how far out they reach (8).
+function W.ForeverPanel(parent, w, h, bracket, out)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetSize(w, h)
+    p.dark = true
+    local rim = W.AtlasNineSlice(p, "heavybronze-frame-basic-c60", 20, 20, 3, "BORDER", 0)
+    if not rim then
+        W.NineSlice(p, "f_plate", 128, 24, 10, "BACKGROUND", 0)
+        return p
+    end
+    local fill = p:CreateTexture(nil, "BACKGROUND", nil, 0)
+    fill:SetPoint("TOPLEFT", 4, -4)
+    fill:SetPoint("BOTTOMRIGHT", -4, 4)
+    fill:SetColorTexture(0.045, 0.03, 0.02, 0.92)
+    -- a faint light from above, so the well isn't flat black
+    local shine = W.Tex(p, "fx_halo", "BACKGROUND", 1)
+    shine:SetPoint("TOPLEFT", 4, -4)
+    shine:SetPoint("BOTTOMRIGHT", -4, 4)
+    shine:SetVertexColor(0.55, 0.38, 0.2, 0.22)
+    shine:SetBlendMode("ADD")
+    for _, corner in ipairs({ "tl", "tr", "bl", "br" }) do
+        local name = "heavybronze-horz-cornerbracket-" .. corner .. "-c60"
+        if W.HasAtlas(name) then
+            local t = W.Atlas(p, name, "BORDER", 1)
+            local size, o = bracket or 30, out or 8
+            t:SetSize(size, size)
+            local v = corner:sub(1, 1) == "t" and "TOP" or "BOTTOM"
+            local hz = corner:sub(2, 2) == "l" and "LEFT" or "RIGHT"
+            t:SetPoint(v .. hz, hz == "LEFT" and -o or o, v == "TOP" and o or -o)
+        end
+    end
+    p.rim = rim
+    return p
+end
+
+-- The notebook's panels: a dark Forever panel with its title on Forever's
+-- category bar, settings under it, subheadings between them; the page's own
+-- header on Forever's brown ribbon. Each falls back to our own art.
+W.PANEL = { PAD = 18, TOP = 38, BOTTOM = 12, GAP = 10, SUB = 22, BRACKET = 22, OUT = 3 }
+
+-- the title bar: the top band of the options' category header (rows 0 to
+-- 32 of its 144), its ends kept, an icon in a bronze ring, gold words and a
+-- quiet hint on the right
+local STRIP, STRIP_V, STRIP_E = "options_categoryheader_1-c60", 32 / 144, 12 / 199
+function W.PanelStrip(parent, title, icon, hint)
+    local s = CreateFrame("Frame", nil, parent)
+    s:SetHeight(24)
+    local cap = 9
+    local l = s:CreateTexture(nil, "ARTWORK", nil, 0)
+    if W.AtlasPart(l, STRIP, 0, STRIP_E, 0, STRIP_V) then
+        local m = s:CreateTexture(nil, "ARTWORK", nil, 0)
+        local r = s:CreateTexture(nil, "ARTWORK", nil, 0)
+        W.AtlasPart(m, STRIP, STRIP_E, 1 - STRIP_E, 0, STRIP_V)
+        W.AtlasPart(r, STRIP, 1 - STRIP_E, 1, 0, STRIP_V)
+        l:SetPoint("TOPLEFT") l:SetPoint("BOTTOMLEFT") l:SetWidth(cap)
+        r:SetPoint("TOPRIGHT") r:SetPoint("BOTTOMRIGHT") r:SetWidth(cap)
+        m:SetPoint("TOPLEFT", l, "TOPRIGHT") m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+        s.pieces = { l, m, r }
+    else
+        l:SetAllPoints()
+        l:SetColorTexture(0.03, 0.02, 0.01, 0.9)
+        local line = s:CreateTexture(nil, "ARTWORK", nil, 1)
+        line:SetPoint("BOTTOMLEFT") line:SetPoint("BOTTOMRIGHT") line:SetHeight(1)
+        line:SetColorTexture(0.6, 0.45, 0.25, 0.8)
+        s.pieces = { l }
+    end
+    local x = 10
+    if icon then
+        local ic = s:CreateTexture(nil, "OVERLAY", nil, 0)
+        ic:SetSize(15, 15)
+        ic:SetPoint("CENTER", s, "LEFT", 14, 0)
+        ic:SetTexture(icon)
+        ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        W.Round(ic)
+        local ring = W.Atlas(s, "profession-ring-frame-c60", "OVERLAY", 1, "f_navring")
+        ring:SetSize(23, 23)
+        ring:SetPoint("CENTER", ic, "CENTER")
+        s.icon, s.ring = ic, ring
+        x = 28
+    end
+    local t = W.GoldText(s, 14, W.TITLE_FONT)
+    t:SetPoint("LEFT", x, 0)
+    t:SetText(title or "")
+    if t.SetWordWrap then t:SetWordWrap(false) end
+    s.title = t
+    if hint then
+        local h = W.Text(s, 10, W.TAN)
+        h:SetPoint("RIGHT", -10, 0)
+        h:SetJustifyH("RIGHT")
+        h:SetText(hint)
+        if h.SetWordWrap then h:SetWordWrap(false) end
+        t:SetPoint("RIGHT", h, "LEFT", -8, 0)
+        s.hint = h
+    else
+        t:SetPoint("RIGHT", -10, 0)
+    end
+    return s
+end
+
+-- a dark bar under a row of things (the tabs): the same band as the title
+-- bar, its ends kept; our own dark fill and line where the client lacks it
+function W.DarkBar(f)
+    local cap = 9
+    local l = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+    if W.AtlasPart(l, STRIP, 0, STRIP_E, 0, STRIP_V) then
+        local m = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+        local r = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+        W.AtlasPart(m, STRIP, STRIP_E, 1 - STRIP_E, 0, STRIP_V)
+        W.AtlasPart(r, STRIP, 1 - STRIP_E, 1, 0, STRIP_V)
+        l:SetPoint("TOPLEFT") l:SetPoint("BOTTOMLEFT") l:SetWidth(cap)
+        r:SetPoint("TOPRIGHT") r:SetPoint("BOTTOMRIGHT") r:SetWidth(cap)
+        m:SetPoint("TOPLEFT", l, "TOPRIGHT") m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT")
+        f.bar = { l, m, r }
+    else
+        l:SetAllPoints()
+        l:SetColorTexture(0.05, 0.03, 0.015, 0.92)
+        local line = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+        line:SetPoint("BOTTOMLEFT") line:SetPoint("BOTTOMRIGHT") line:SetHeight(1)
+        line:SetColorTexture(0.6, 0.45, 0.25, 0.8)
+        f.bar = { l, line }
+    end
+    return f.bar
+end
+
+-- a subheading: small words in old gold (red-brown on the paper), then
+-- Forever's divider with its diamond ends to the right edge
+local DIVIDER, DIVIDER_E = "bank-divider-c60", 16 / 432
+function W.SubHead(parent, title)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(16)
+    local t = W.Text(f, 11, { 0.92, 0.76, 0.46 })
+    t:SetPoint("LEFT", 0, 0)
+    t:SetText(title or "")
+    if t.SetWordWrap then t:SetWordWrap(false) end
+    f.text = t
+    local l = f:CreateTexture(nil, "ARTWORK", nil, 0)
+    if W.AtlasPart(l, DIVIDER, 0, DIVIDER_E, 0, 1) then
+        local m = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        local r = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        W.AtlasPart(m, DIVIDER, DIVIDER_E, 1 - DIVIDER_E, 0, 1)
+        W.AtlasPart(r, DIVIDER, 1 - DIVIDER_E, 1, 0, 1)
+        for _, p in ipairs({ l, m, r }) do p:SetHeight(8) end
+        l:SetWidth(8) r:SetWidth(8)
+        l:SetPoint("LEFT", t, "RIGHT", 8, -1)
+        r:SetPoint("RIGHT", f, "RIGHT", 0, -1)
+        m:SetPoint("LEFT", l, "RIGHT") m:SetPoint("RIGHT", r, "LEFT")
+        f.rule = { l, m, r }
+    else
+        l:SetTexture(ART .. "f_rule")
+        l:SetHeight(12)
+        l:SetPoint("LEFT", t, "RIGHT", 6, -1)
+        l:SetPoint("RIGHT", f, "RIGHT", 0, -1)
+        f.rule = { l }
+    end
+    return f
+end
+
+-- A panel: Forever's dark panel with the title bar, `w` wide; `h` tall, or
+-- as tall as what is added (h nil). p:Add(widget, height, x) lays a row
+-- (PAD in from both sides), p:Sub(title) a subheading, p:Skip(px) a gap,
+-- p:Below(other) puts it under another panel.
+function W.Panel(parent, title, w, h, icon, hint)
+    local P = W.PANEL
+    local p = W.ForeverPanel(parent, w, h or P.TOP + P.BOTTOM, P.BRACKET, P.OUT)
+    p.fit = h == nil
+    local strip = W.PanelStrip(p, title, icon, hint)
+    strip:SetPoint("TOPLEFT", 4, -4)
+    strip:SetPoint("TOPRIGHT", -4, -4)
+    p.strip, p.title = strip, strip.title
+    p.y = -P.TOP
+    p.inner = w - 2 * P.PAD
+    local function grow(self)
+        if self.fit then self:SetHeight(-self.y + P.BOTTOM) end
+    end
+    function p:Add(widget, height, x)
+        widget:SetPoint("TOPLEFT", self, "TOPLEFT", P.PAD + (x or 0), self.y)
+        widget:SetPoint("RIGHT", self, "RIGHT", -P.PAD, 0)
+        self.y = self.y - height
+        grow(self)
+        return widget
+    end
+    function p:Sub(text)
+        local sub = W.SubHead(self, text)
+        sub:SetPoint("TOPLEFT", self, "TOPLEFT", P.PAD, self.y - 1)
+        sub:SetPoint("RIGHT", self, "RIGHT", -P.PAD, 0)
+        self.y = self.y - P.SUB
+        grow(self)
+        self.subs = self.subs or {}
+        self.subs[#self.subs + 1] = sub
+        return sub
+    end
+    function p:Skip(px)
+        self.y = self.y - px
+        grow(self)
+    end
+    function p:Below(other, gap)
+        self:SetPoint("TOPLEFT", other, "BOTTOMLEFT", 0, -(gap or P.GAP))
+        return self
+    end
+    return p
+end
+
+-- The page's header: Forever's brown ribbon fading to the right, an icon in
+-- a bronze frame, a gold title and a line under it
+local RIBBON = "legacy-challenge-cards-ribbon-brown-c60"
+function W.Ribbon(parent, w, title, sub, icon)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, 36)
+    f.dark = true
+    local bg = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+    bg:SetAllPoints()
+    -- most of its dark band: the fade ends past the words
+    if not W.AtlasPart(bg, RIBBON, 0, 0.86, 0, 1) then
+        bg:SetTexture(ART .. "fx_halo")
+        bg:SetVertexColor(0.1, 0.06, 0.03, 0.85)
+    end
+    f.bg = bg
+    local x = 10
+    if icon then
+        local ic = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        ic:SetSize(26, 26)
+        ic:SetPoint("LEFT", 5, 0)
+        ic:SetTexture(icon)
+        ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local fr = W.Atlas(f, "legacy-tree-frame-icon-frame-c60", "ARTWORK", 1)
+        fr:SetSize(32, 32)
+        fr:SetPoint("CENTER", ic, "CENTER")
+        if not fr.atlas then fr:Hide() end
+        f.icon, f.frame = ic, fr
+        x = 40
+    end
+    local t = W.GoldText(f, 16, W.TITLE_FONT)
+    t:SetPoint("TOPLEFT", x, sub and -4 or -10)
+    t:SetText(title or "")
+    f.title = t
+    if sub then
+        local st = W.Text(f, 10, W.TAN)
+        st:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 1, -1)
+        st:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+        st:SetText(sub)
+        if st.SetWordWrap then st:SetWordWrap(false) end
+        f.sub = st
+    end
+    return f
+end
+
+-- the colour codes for words in a line: ink on the paper, light in a dark panel
+W.CODE_LIGHT = {
+    good = "|cff7ee05a", bad = "|cffff6a4a", warn = "|cffffb84a", soft = "|cffb9a68c", name = "|cffffd27a",
+}
+function W.Codes(region)
+    return W.OnPaper(region) and W.CODE or W.CODE_LIGHT
+end
+
+-- Forever's red button (left, middle and right pieces, pressed and greyed
+-- when off); our leather button where the client lacks it. Same use as
+-- W.Button: b.text, onClick(self).
+local RED = { "128-redbutton-left", "_128-redbutton-center", "128-redbutton-right" }
+function W.RedButton(parent, label, width, onClick, height)
+    if not (W.HasAtlas(RED[1]) and W.HasAtlas(RED[2]) and W.HasAtlas(RED[3])) then
+        local b = W.Button(parent, label, width, onClick)
+        if height then b:SetHeight(height) end
+        return b
+    end
+    height = height or 28
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 120, height)
+    b.dark = true
+    -- the art is 128 high with its ends 114 wide: kept inside the button
+    local art = height
+    local ends = math.min(art * 114 / 128, (width or 120) / 3)
+    local pieces = {}
+    for i, name in ipairs(RED) do
+        local t = b:CreateTexture(nil, "BACKGROUND")
+        t:SetHeight(art)
+        pieces[i] = t
+    end
+    pieces[1]:SetWidth(ends)
+    pieces[1]:SetPoint("LEFT", 0, 0)
+    pieces[3]:SetWidth(ends)
+    pieces[3]:SetPoint("RIGHT", 0, 0)
+    pieces[2]:SetPoint("TOPLEFT", pieces[1], "TOPRIGHT")
+    pieces[2]:SetPoint("BOTTOMRIGHT", pieces[3], "BOTTOMLEFT")
+    local function Look(tail)
+        for i, name in ipairs(RED) do
+            if not W.SetAtlas(pieces[i], name .. tail) then W.SetAtlas(pieces[i], name) end
+        end
+    end
+    Look("")
+    local lit = b:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetPoint("TOPLEFT", 4, -4)
+    lit:SetPoint("BOTTOMRIGHT", -4, 4)
+    lit:SetTexture(ART .. "f_tab_glow")
+    lit:SetVertexColor(1, 0.75, 0.45, 0.35)
+    lit:SetBlendMode("ADD")
+    local text = W.Text(b, 12, { 1, 0.86, 0.1 }, W.FONT)
+    text:SetPoint("CENTER", 0, 0)
+    text:SetJustifyH("CENTER")
+    text:SetText(label)
+    text:SetShadowColor(0, 0, 0, 1)
+    text:SetShadowOffset(1, -1)
+    b.text = text
+    b:SetScript("OnMouseDown", function(self)
+        if not self:IsEnabled() then return end
+        Look("-pressed")
+        text:SetPoint("CENTER", 1, -1)
+    end)
+    b:SetScript("OnMouseUp", function()
+        Look("")
+        text:SetPoint("CENTER", 0, 0)
+    end)
+    b:SetScript("OnClick", function(self)
+        Click()
+        onClick(self)
+    end)
+    -- greyed while it can't be pressed
+    local enable = b.SetEnabled
+    function b:SetEnabled(on)
+        enable(self, on)
+        Look(on and "" or "-disabled")
+        if on then text:SetTextColor(1, 0.86, 0.1) else text:SetTextColor(0.6, 0.6, 0.6) end
+    end
+    b.pieces = pieces
+    return b
 end
 
 ---------------------------------------------------------------------------

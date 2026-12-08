@@ -109,6 +109,7 @@ ns.DEFAULTS = {
         arrow = {
             enabled = false,
             ore = true, herb = true, -- what it leads to
+            skin = false, -- where you skinned before (your log)
             fish = true, -- with a fishing pole equipped: fishing pools only
             unskilled = false, -- veins and herbs above your skill too (the profession is still needed)
             scale = 1,
@@ -322,9 +323,23 @@ function ns.ToggleArrow()
     return on
 end
 
+-- the notebook's key (Bindings.xml)
+function GlowingNodes_ToggleWindow()
+    if ns.db and ns.Window then ns.Window:Toggle() end
+end
+
 -- the key binding (Bindings.xml)
 function GlowingNodes_ToggleArrow()
     if ns.db then ns.ToggleArrow() end
+end
+
+-- the arrow's > and < (Bindings.xml)
+function GlowingNodes_ArrowNext()
+    if ns.db and ns.Arrow then ns.Arrow:Next() end
+end
+
+function GlowingNodes_ArrowPrevious()
+    if ns.db and ns.Arrow then ns.Arrow:Previous() end
 end
 
 -- the addon's language; it takes a /reload, as the texts are built once

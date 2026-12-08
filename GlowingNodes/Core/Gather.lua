@@ -267,6 +267,8 @@ local function Put(kind, name, objectID, mapID, x, y, how)
 end
 
 function G.Record(kind, name, objectID, mapID, x, y)
+    -- gathered, logged or not: the found card can go (UI/Alert.lua)
+    if ns.db then ns.Fire("Gathered", kind, name) end
     if not (ns.db and ns.db.map.record[kind]) then return end
     if not mapID then mapID, x, y = G.PlayerPosition() end
     if not mapID then

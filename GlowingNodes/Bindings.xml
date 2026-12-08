@@ -1,6 +1,15 @@
 <Bindings>
-    <Binding name="GLOWINGNODES_ARROW" header="GLOWINGNODES" category="ADDONS">
+    <Binding name="GLOWINGNODES_OPEN" header="GLOWINGNODES" category="ADDONS">
+        GlowingNodes_ToggleWindow()
+    </Binding>
+    <Binding name="GLOWINGNODES_ARROW" category="ADDONS">
         GlowingNodes_ToggleArrow()
+    </Binding>
+    <Binding name="GLOWINGNODES_ARROW_NEXT" category="ADDONS">
+        GlowingNodes_ArrowNext()
+    </Binding>
+    <Binding name="GLOWINGNODES_ARROW_PREVIOUS" category="ADDONS">
+        GlowingNodes_ArrowPrevious()
     </Binding>
     <Binding name="CLICK GlowingNodesSwapButton:LeftButton" category="ADDONS" />
 </Bindings>

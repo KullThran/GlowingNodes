@@ -19,15 +19,18 @@ Nav.TICK = 0.2            -- seconds between updates (UI/Arrow.lua)
 Nav.SWITCH = 0.8          -- a new spot must be this much nearer to take over
 Nav.ARRIVE_YARDS = 25
 -- A vein or herb is called empty from CHECK_YARDS: the game picks a node
--- by 13-15 yd (measured; herbs glow under 20), so standing that close with
--- the spot ahead of you (within AHEAD of your facing) and nothing picked for
--- WAIT seconds, nothing is there now and the arrow goes on. Nearer than
--- NEAR_YARDS it counts whichever way you face. Further off the game can't
--- tell: it picks no node at 45 yd, there or not.
+-- by 13-15 yd (measured; herbs glow under 20), all round you (we set
+-- SoftTargetInteractArc 2), so standing that close, whichever way you face,
+-- with nothing picked for WAIT seconds, nothing is there now and the arrow
+-- goes on. Further off the game can't tell: it picks no node at 45 yd,
+-- there or not; the arrow's > button (Nav.Next) moves on from anywhere.
 Nav.CHECK_YARDS = 20
-Nav.NEAR_YARDS = 8
-Nav.AHEAD = math.rad(70)
-Nav.WAIT = 2.5            -- seconds that close without a node: the spot is empty
+-- Any other spot you pass this near, with nothing picked by the game for
+-- WAIT seconds, is empty too: the game would have picked a node there
+-- (13-15 yd measured), so the arrow never leads back to where you walked.
+Nav.SURE_YARDS = 15
+Nav.WAIT = 1.5            -- seconds that close without a node or a glow: the spot is empty
+Nav.HISTORY = 20          -- spots the arrow's < button can go back to
 Nav.EMPTY_FOR = 600       -- an empty spot comes back after this long
 Nav.GATHERED_YARDS = 30
 Nav.EMPTY_YARDS = 20      -- a spot this close to one found empty is the same node
@@ -35,7 +38,9 @@ Nav.GATHERED_WITHIN = 2
 Nav.DIM_ALPHA = 0.45
 Nav.FISH_WAIT = 10        -- seconds at a pool without a cast: it isn't there now
 
-local KINDS = { ore = true, herb = true }
+-- skinning: the spots where you skinned before (beasts roam there; your log
+-- only, the database has none)
+local KINDS = { ore = true, herb = true, skin = true }
 
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v)
@@ -63,9 +68,13 @@ function Nav.HasPole()
     return ok and class == WEAPON and subclass == FISHING_POLE or false
 end
 
--- pools, not veins and herbs, now
+-- pools, not veins and herbs, now: with a pole on, or when pools are all the
+-- arrow is told to lead to (Only fishing in its right-click menu)
 function Nav.FishMode()
-    return ns.db ~= nil and ns.db.arrow.fish == true and Nav.HasPole()
+    if not (ns.db ~= nil and ns.db.arrow.fish == true) then return false end
+    local a = ns.db.arrow
+    if not (a.ore or a.herb or a.skin) then return true end
+    return Nav.HasPole()
 end
 
 ---------------------------------------------------------------------------
@@ -122,7 +131,7 @@ function Nav.Candidates(mapID)
             ns.NodeDB.Each(mapID, function(key, node) AddPool(list, hbd, mapID, key, node) end, true)
         end
     elseif hbd and mapID then
-        local skills = { ore = Wanted("ore") or false, herb = Wanted("herb") or false }
+        local skills = { ore = Wanted("ore") or false, herb = Wanted("herb") or false, skin = Wanted("skin") or false }
         for key, node in pairs(ns.Gather.Zone(mapID) or {}) do
             if skills[node.k] then Add(list, hbd, mapID, key, node, skills) end
         end
@@ -143,16 +152,40 @@ end
 -- spawned there again.
 local empty = {}   -- { mapID, wx, wy, r, at }
 local arrivedAt    -- when the player came within reach of the target
+-- the spots the arrow left (found empty, or skipped with >), newest last,
+-- each with its mark: < takes the last one back
+local left = {}
 
 local function MarkAt(mapID, wx, wy, r, now)
-    empty[#empty + 1] = { mapID = mapID, wx = wx, wy = wy, r = r, at = now }
+    local mark = { mapID = mapID, wx = wx, wy = wy, r = r, at = now }
+    empty[#empty + 1] = mark
+    return mark
 end
 
 function Nav.MarkEmpty(spot, now)
-    MarkAt(spot.mapID, spot.wx, spot.wy, Nav.EMPTY_YARDS, now)
+    local mark = MarkAt(spot.mapID, spot.wx, spot.wy, Nav.EMPTY_YARDS, now)
+    left[#left + 1] = { spot = spot, mark = mark }
+    if #left > Nav.HISTORY then table.remove(left, 1) end
+end
+
+-- spots passed by (SURE_YARDS): [mapID][key] = when, a quick look-up
+local swept = {}
+-- [key] = since when that spot of this map is that near with nothing picked
+local near, nearNext, nearMap = {}, {}, nil
+
+local function Swept(spot, now)
+    local m = swept[spot.mapID]
+    local at = m and m[spot.key]
+    if not at then return false end
+    if now - at >= Nav.EMPTY_FOR then
+        m[spot.key] = nil
+        return false
+    end
+    return true
 end
 
 function Nav.IsEmpty(spot, now)
+    if Swept(spot, now) then return true end
     for i = #empty, 1, -1 do
         local e = empty[i]
         if now - e.at >= Nav.EMPTY_FOR then
@@ -177,6 +210,8 @@ end
 -- the settings changed: start over
 function Nav.Reset()
     wipe(cache)
+    wipe(left)
+    wipe(near)
     target, arrivedAt = nil, nil
 end
 
@@ -206,11 +241,34 @@ end
 
 function Nav.Chosen() return chosen end
 
+-- The arrow's > (or its key): the spot it leads to now is left, as if found
+-- empty, and the arrow takes the nearest other one. False with none.
+function Nav.Next(now)
+    local spot = chosen or target
+    if not spot then return false end
+    chosen, target, arrivedAt = nil, nil, nil
+    Nav.MarkEmpty(spot, now)
+    return true
+end
+
+-- The arrow's < (or its key): back to the last spot it left, found empty or
+-- skipped; it leads there as to a spot picked on the map. False with none.
+function Nav.Previous(now)
+    local last = table.remove(left)
+    if not last then return false end
+    for i = #empty, 1, -1 do
+        if empty[i] == last.mark then table.remove(empty, i) end
+    end
+    chosen, arrivedAt = last.spot, nil
+    return true
+end
+
 ---------------------------------------------------------------------------
 -- Update
 ---------------------------------------------------------------------------
 
 local function Hidden(reason)
+    wipe(near) -- hidden or glowing: the pass-by timers start over
     view.state, view.reason = "hidden", reason
     return view
 end
@@ -236,6 +294,7 @@ Nav.Reason = Reason -- why the arrow hides now, or nil (/gn diag says it)
 function Nav.Update(now)
     view.reason, view.angle, view.yards, view.category, view.node = nil, nil, nil, nil, nil
     if not (ns.db and ns.db.enabled and ns.db.arrow.enabled) then
+        wipe(near)
         view.state = "off"
         return view
     end
@@ -257,6 +316,44 @@ function Nav.Update(now)
         return Ask(hbd.GetWorldVector, hbd, instance, px, py, spot.wx, spot.wy)
     end
 
+    -- the nearest spot, and the sweep: spots you pass near with nothing
+    -- picked (no node of any kind, so none is there) are empty
+    local list = Nav.Candidates(mapID)
+    local sweep = not list.fish and not (ns.SoftTarget and ns.SoftTarget.current)
+    if nearMap ~= mapID then
+        wipe(near)
+        nearMap = mapID
+    end
+    local best, bestAngle, bestYards
+    local sweptNow = 0
+    for _, spot in ipairs(list) do
+        if not Nav.IsEmpty(spot, now) then
+            local angle, yards = Vector(spot)
+            if yards and sweep and yards <= Nav.SURE_YARDS and not SameSpot(spot, target)
+                and not SameSpot(spot, chosen) then
+                local since = near[spot.key] or now
+                if now - since >= Nav.WAIT then
+                    local m = swept[spot.mapID]
+                    if not m then m = {} swept[spot.mapID] = m end
+                    m[spot.key] = now
+                    sweptNow = sweptNow + 1
+                    yards = nil
+                else
+                    nearNext[spot.key] = since
+                end
+            end
+            if yards and (not bestYards or yards < bestYards) then
+                best, bestAngle, bestYards = spot, angle, yards
+            end
+        end
+    end
+    near, nearNext = nearNext, near
+    wipe(nearNext)
+    if sweptNow > 0 then
+        ns.Debug(("ARROW passed by %d spot(s) within %d yd, nothing picked in %d s: empty"):format(
+            sweptNow, Nav.SURE_YARDS, Nav.WAIT))
+    end
+
     -- a spot picked on a map comes first; reached, it is let go, and the
     -- arrow goes on as before (the glow takes over at the node)
     if chosen then
@@ -275,17 +372,7 @@ function Nav.Update(now)
         end
     end
 
-    -- the nearest spot; the one in use keeps it unless another is clearly nearer
-    local list = Nav.Candidates(mapID)
-    local best, bestAngle, bestYards
-    for _, spot in ipairs(list) do
-        if not Nav.IsEmpty(spot, now) then
-            local angle, yards = Vector(spot)
-            if yards and (not bestYards or yards < bestYards) then
-                best, bestAngle, bestYards = spot, angle, yards
-            end
-        end
-    end
+    -- the one in use keeps it unless another is clearly nearer
     local keep
     if target and target.mapID == mapID and not Nav.IsEmpty(target, now) then
         for _, spot in ipairs(list) do
@@ -314,16 +401,7 @@ function Nav.Update(now)
     -- is never picked and is fished from afar: it counts from further off,
     -- waits longer, and while you fish there it stays
     local pool = best.category == "fish"
-    local turn = (bestAngle - facing + math.pi) % (2 * math.pi) - math.pi
-    -- the wait starts with the spot ahead (or under you) and goes on while
-    -- you stay that close, whichever way you turn to look for it
-    local checking
-    if pool then
-        checking = bestYards <= Nav.ARRIVE_YARDS
-    else
-        checking = bestYards <= Nav.CHECK_YARDS
-            and (arrivedAt ~= nil or bestYards <= Nav.NEAR_YARDS or math.abs(turn) <= Nav.AHEAD)
-    end
+    local checking = bestYards <= (pool and Nav.ARRIVE_YARDS or Nav.CHECK_YARDS)
     if checking then
         arrivedAt = arrivedAt or now
         if pool and ns.SoftTarget and ns.SoftTarget.Fishing and ns.SoftTarget.Fishing() then arrivedAt = now end
@@ -399,6 +477,7 @@ pcall(gear.RegisterEvent, gear, "PLAYER_EQUIPMENT_CHANGED")
 ns.On("SkillsChanged", function() Nav.Refresh() end)
 ns.On("Changed", function(key)
     if key == "*" or key == "profiles" or key == "catalog" or key == "map.database" or key == "ore.enabled" or key == "herb.enabled"
+        or key == "skin.enabled"
         or (type(key) == "string" and key:find("^arrow%.")) then
         Nav.Reset()
     end

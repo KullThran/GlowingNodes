@@ -42,10 +42,10 @@ function OK.Wanted()
         and ns.Navigator ~= nil and ns.Navigator.HasPole() == true
 end
 
--- the keys bound to Interact
-function OK.Keys()
+-- the keys bound to Interact (or to `action`, another binding's name)
+function OK.Keys(action)
     if not GetBindingKey then return {} end
-    local got = { pcall(GetBindingKey, "INTERACTTARGET") }
+    local got = { pcall(GetBindingKey, action or "INTERACTTARGET") }
     if not got[1] then return {} end
     local keys = {}
     for i = 2, #got do
@@ -174,9 +174,9 @@ function OK.KeyName(key)
     return (GetBindingText and Ask(GetBindingText, key)) or key
 end
 
--- the Interact keys as the game writes them ("F / Button 4"), or nil
-function OK.KeyText()
-    local keys = OK.Keys()
+-- the Interact keys (or `action`'s) as the game writes them ("F / Button 4"), or nil
+function OK.KeyText(action)
+    local keys = OK.Keys(action)
     if #keys == 0 then return nil end
     for i, key in ipairs(keys) do keys[i] = OK.KeyName(key) end
     return table.concat(keys, " / ")
@@ -188,34 +188,54 @@ local function SaveKeys()
 end
 
 -- key: as the game names it ("F", "SHIFT-G", "BUTTON4"). The Interact keys
--- you had stay; what the key did before is said.
-function OK.Bind(key)
+-- you had stay; what the key did before is said. With `action` (another
+-- binding's name) the key goes to that, and `only` takes its other keys off.
+function OK.Bind(key, action, only)
     if InCombat() then
         ns.Print(ns.L.KEY_COMBAT)
         return false
     end
+    action = action or "INTERACTTARGET"
     if not (SetBinding and key) then return false end
     local before = GetBindingAction and Ask(GetBindingAction, key) or ""
-    if not pcall(SetBinding, key, "INTERACTTARGET") then return false end
+    if only then
+        for _, old in ipairs(OK.Keys(action)) do
+            if old ~= key then pcall(SetBinding, old, OK.GIVE_BACK[old]) end
+        end
+    end
+    if not pcall(SetBinding, key, action) then return false end
     SaveKeys()
     local name = OK.KeyName(key)
-    ns.Print(ns.L.KEY_SET:format(name))
-    if before ~= "" and before ~= "INTERACTTARGET" then
+    if action == "INTERACTTARGET" then
+        ns.Print(ns.L.KEY_SET:format(name))
+    else
+        ns.Print(ns.L.KEY_SET_FOR:format(_G["BINDING_NAME_" .. action] or action, name))
+    end
+    if before ~= "" and before ~= action then
         ns.Print(ns.L.KEY_WAS:format(name, _G["BINDING_NAME_" .. before] or before))
     end
     return true
 end
 
--- Interact on no key at all
-function OK.Unbind()
+-- the arrow keys taken off the arrow go back to turning you
+OK.GIVE_BACK = { LEFT = "TURNLEFT", RIGHT = "TURNRIGHT" }
+
+-- Interact (or `action`) on no key at all
+function OK.Unbind(action)
     if InCombat() then
         ns.Print(ns.L.KEY_COMBAT)
         return false
     end
     if not SetBinding then return false end
-    for _, key in ipairs(OK.Keys()) do pcall(SetBinding, key) end
+    for _, key in ipairs(OK.Keys(action)) do
+        pcall(SetBinding, key, action and OK.GIVE_BACK[key] or nil)
+    end
     SaveKeys()
-    ns.Print(ns.L.KEY_CLEARED)
+    if action then
+        ns.Print(ns.L.KEY_CLEARED_FOR:format(_G["BINDING_NAME_" .. action] or action))
+    else
+        ns.Print(ns.L.KEY_CLEARED)
+    end
     return true
 end
 
