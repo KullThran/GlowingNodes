@@ -14,6 +14,17 @@ ns.NodeDB = DB
 -- spots this close to a logged point of the same kind are that point
 local SAME_YARDS = 30
 
+-- Zones where Forever moved the veins and herbs: the gathers logged there
+-- (checked 2026-12-05) mostly have no 1.12 spot of their node anywhere near,
+-- so the database's veins and herbs aren't shown there, on the maps or for
+-- the arrow; what you gather there still is. Its fishing pools stay.
+-- Mulgore, Feralas, Felwood, Silithus, Eastern Plaguelands.
+DB.CHANGED = { [1412] = true, [1444] = true, [1448] = true, [1451] = true, [1423] = true }
+
+local function Hidden(node, zoneID)
+    return zoneID ~= nil and DB.CHANGED[zoneID] == true and (node.k == "ore" or node.k == "herb")
+end
+
 function DB.Enabled()
     return ns.db ~= nil and ns.db.map.database == true and ns.NodeSpawns ~= nil
 end
@@ -56,8 +67,9 @@ local CONTINENT = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
 -- A zone's map is a rectangle of the world, and its corners hold bits of
 -- the zones round it (Elwynn's top right is the Burning Steppes, with their
 -- Black Lotus). The continent's map knows which zone a spot is in:
--- Owner(wx, wy) is false for a spot of another zone. Without that answer
--- (no such function, the sea between zones) the spot stays.
+-- Owner(wx, wy) is that zone's map ID, or nil without that answer (no such
+-- function, the sea between zones), when the spot stays. Also returns the
+-- zone this map is part of.
 local function OwnerTest(mapID)
     local get = C_Map and C_Map.GetMapInfo
     local at = C_Map and C_Map.GetMapInfoAtPosition
@@ -80,9 +92,9 @@ local function OwnerTest(mapID)
     if not left then return nil end
     return function(wx, wy)
         local ok, info = pcall(at, id, (left - wx) / width, (top - wy) / height)
-        if not ok or type(info) ~= "table" or not info.mapID then return true end
-        return info.mapID == zoneID
-    end
+        if not ok or type(info) ~= "table" or not info.mapID then return nil end
+        return info.mapID
+    end, zoneID
 end
 
 local cache, order = {}, {}
@@ -111,20 +123,25 @@ function DB.Zone(mapID, force)
         zone = {}
         local G = ns.Gather
         local logged = G.Zone(mapID)
-        local owner = OwnerTest(mapID)
+        local owner, zoneID = OwnerTest(mapID)
+        zoneID = zoneID or mapID
         local all = Types()
         gathered[mapID] = {}
         for i, s in pairs(lists) do
             local node = all[i]
             node.n = node.n or LocalName(node.k, node.r, node.en)
             local wx
-            for num in s:gmatch("-?%d+") do
+            for num in (Hidden(node, zoneID) and "" or s):gmatch("-?%d+") do
                 if not wx then
                     wx = tonumber(num)
                 else
                     local wy = tonumber(num)
                     local x, y = (left - wx) / width, (top - wy) / height
-                    local here = x >= 0 and x <= 1 and y >= 0 and y <= 1 and (not owner or owner(wx, wy))
+                    local here = x >= 0 and x <= 1 and y >= 0 and y <= 1
+                    if here and owner then
+                        local at = owner(wx, wy)
+                        here = at == nil or at == zoneID
+                    end
                     wx = nil
                     if here then
                         local mine = false
