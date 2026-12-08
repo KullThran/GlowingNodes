@@ -1,5 +1,10 @@
 # Glowing Nodes Changelog
 
+## 1.6.2 (2026-12-08)
+- The database's spots (the maps' faint veins and herbs, and the arrow) no longer show veins and herbs where Forever moved them: in Mulgore, Feralas, Felwood, Silithus and the Eastern Plaguelands the nodes gathered in Forever mostly had no 1.12 spot of theirs anywhere near. What you gather there still goes on the maps, and fishing pools stay.
+- One spot taken out of the database: an Ooze Covered Gold Vein by Sen'jin Village, alone and out of place in Durotar.
+- The arrow gives up on an empty vein or herb sooner: within 20 yards, with the spot ahead of you and no node picked for 2.5 seconds, it goes on to the next one (it used to wait till you stood within 8 yards, 4 seconds). The game picks nodes by 13 to 15 yards, so nothing picked by then means nothing is there now; further off it can't tell. Within 8 yards it counts whichever way you face, and once it has started, turning round to look or walking past the database's other spots of the same vein (copper, tin and silver listed where one vein grows) no longer starts it over; that is why it only moved on once you stood right on the spot.
+
 ## 1.6.1 (2026-12-04)
 - Fixed: Switch Find Herbs and Find Minerals stopped switching. The game now lists town services (Mailbox, Repair, Innkeeper...) in the minimap's tracking, several of them on by default, and they were taken for a tracking you had picked yourself. Only tracking spells count now: herbs and minerals take turns again, and another tracking spell you pick (Find Treasure, Track Humanoids) is still left alone.
 - Fixed: the arrow left a vein or herb for the next one before it could glow. It gave up on a spot after 4 seconds within 25 yards with no node picked, but the game often picks a node only at 13 to 15 yards. It now gives up only within 8 yards, about where you would gather it. Fishing pools are as before.
