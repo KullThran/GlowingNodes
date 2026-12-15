@@ -1,5 +1,8 @@
 # Glowing Nodes Changelog
 
+## 2.0.1 (2026-12-15)
+- Fixed: with the game in Mexican Spanish the addon was in English. It is now in Spanish there too, as are the Spanish names of Forever's own veins and herbs and its line in the AddOns list; the language picker's automatic choice reads Español (México).
+
 ## 2.0.0 (2026-12-08)
 - The database's veins and herbs are now Forever's own: 23,118 spots from GatherLite's Forever database (gathered from Wowhead), per zone, instead of the 1.12 world database. They show again in Mulgore, Feralas, Felwood, Silithus and the Eastern Plaguelands, where Forever moved them, and for the first time in Forever's new zones: Mount Hyjal (628), Zephras Isle (1021), the Riverglades (765) and Shen'dralas (204). A zone's map lists only its own spots, no longer the corners of the zones round it. Fishing pools still come from the 1.12 database.
 - Forever's own nodes are known by ID and name, with their levels: Cold Iron Deposit (125), Fool's Gold Vein (175), Starsilver Vein and Greater Moonstone Formation (245), Heavy Thorium Vein (300), Chunk of Amber and Large Chunk of Amber (1); Nightmare Moss (125), Dreamroot (205), Moonroot and Star Lotus (250), Demonsage (300), Hyjal Silphium and Tomb Weed (1). Each has its own line in the Catalog to hide it, and its own colour of difficulty. Cold iron is no longer taken for iron, fool's gold for gold, starsilver for silver or heavy thorium for thorium.
