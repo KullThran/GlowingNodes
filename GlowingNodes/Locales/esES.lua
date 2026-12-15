@@ -1,6 +1,6 @@
 local _, ns = ...
 
-ns.RegisterLocale("esES", {
+ns.RegisterLocale({ "esES", "esMX" }, {
     TITLE = "Glowing Nodes",
     SUBTITLE = "Cuaderno del recolector",
     ENABLED = "Activado",

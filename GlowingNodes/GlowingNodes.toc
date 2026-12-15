@@ -3,6 +3,7 @@
 ## Title: |cff3fe0c5Glowing|r Nodes
 ## Notes: Makes ore veins, herbs and skinnable corpses glow brightly, with the profession level needed to gather them. /gn
 ## Notes-esES: Hace brillar las menas, hierbas y pieles desollables, con el nivel de profesión necesario para recogerlas. /gn
+## Notes-esMX: Hace brillar las menas, hierbas y pieles desollables, con el nivel de profesión necesario para recogerlas. /gn
 ## Notes-deDE: Lässt Erzvorkommen, Kräuter und häutbare Leichen hell leuchten, mit der nötigen Berufsstufe. /gn
 ## Notes-frFR: Fait briller les filons, les herbes et les cadavres à dépecer, avec le niveau de métier requis. /gn
 ## Notes-itIT: Fa brillare vene di minerale, erbe e cadaveri da scuoiare, con il livello di professione richiesto. /gn

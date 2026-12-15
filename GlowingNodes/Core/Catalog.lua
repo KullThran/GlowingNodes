@@ -240,7 +240,7 @@ function Catalog.NameOf(t)
     if t.n then return t.n end
     if not seenNames then Scan() end
     if seenNames[t.key] then return seenNames[t.key] end
-    if ns.LOCALE == "esES" and t.es then return t.es end
+    if (ns.LOCALE == "esES" or ns.LOCALE == "esMX") and t.es then return t.es end
     return t.en
 end
 

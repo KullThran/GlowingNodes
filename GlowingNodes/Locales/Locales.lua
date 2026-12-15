@@ -17,7 +17,7 @@ ns.LOCALE = "enUS"
 
 ns.LANGUAGES = { "enUS", "esES", "deDE", "frFR", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW" }
 ns.LANGUAGE_NAMES = {
-    enUS = "English", esES = "Español", deDE = "Deutsch", frFR = "Français", itIT = "Italiano",
+    enUS = "English", esES = "Español", esMX = "Español (México)", deDE = "Deutsch", frFR = "Français", itIT = "Italiano",
     ptBR = "Português", ruRU = "Русский", koKR = "한국어", zhCN = "简体中文", zhTW = "繁體中文",
 }
 
