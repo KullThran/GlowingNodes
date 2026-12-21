@@ -188,9 +188,10 @@ end
 
 function Addon:OnInitialize()
     self.db = LibStub("AceDB-3.0"):New("GlowingNodesDB", ns.DEFAULTS, true)
+    ns.Profiles.Restore(self.db) -- the profile this character uses
     ns.db = self.db.profile
     ns.global = self.db.global
-    ns.char = self.db.char
+    ns.char = GlowingNodesCharDB.char
     ns.MigrateProfile(ns.db)
     -- the language picked in the window (the window is built later, on use)
     ns.UseLanguage(ns.global.language)

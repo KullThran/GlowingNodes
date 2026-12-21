@@ -1,5 +1,9 @@
 # Glowing Nodes Changelog
 
+## 2.0.2 (2026-12-21)
+- Fixed: a character with its own settings (or a named profile) could go back to the shared ones by itself, and "Own settings for this character" could look unticked right after ticking it. The game sometimes gives no realm name while it loads, and the character then counted as a new one. The profile is now kept with the character itself, as are the weapon and pole it remembers; settings already saved are found again.
+- Includes 2.0.1, which was not published on its own: the addon is in Spanish with the game in Mexican Spanish too.
+
 ## 2.0.1 (2026-12-15)
 - Fixed: with the game in Mexican Spanish the addon was in English. It is now in Spanish there too, as are the Spanish names of Forever's own veins and herbs and its line in the AddOns list; the language picker's automatic choice reads Español (México).
 
